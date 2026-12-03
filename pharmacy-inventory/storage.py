@@ -3,6 +3,7 @@ from decimal import Decimal
 import os
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
+from controlled.ledger import record_movement_in_ledger
 
 INDIA_TIMEZONE = ZoneInfo("Asia/Kolkata")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,7 +37,7 @@ def build_sample_data(path=SAMPLE_FILE, now=None):
             "note": ""
         })
 
-        data["movements"].append({
+        movement = {
             "movement_id": "M" + str(len(data["movements"]) + 1).zfill(3),
             "batch_id": batch_id,
             "product_id": item["product_id"],
@@ -46,7 +47,10 @@ def build_sample_data(path=SAMPLE_FILE, now=None):
             "order_id": None,
             "actor_id": "sample-data",
             "at": now.isoformat()
-        })
+        }
+
+        data["movements"].append(movement)
+        record_movement_in_ledger(data, movement)
 
     for item in sample["orders"]:
         scheduled = now + timedelta(minutes=item["scheduled_in_minutes"])

@@ -1,5 +1,6 @@
 from stock.batches import add_batch, batches
-from stock.movements import record_movement
+from stock.movements import record_movement, movements
+from controlled.ledger import record_movement_in_ledger
 
 
 def receive_stock(data, product_id, lot_number, expiry_date, quantity_on_hand, location):
@@ -30,5 +31,6 @@ def receive_stock(data, product_id, lot_number, expiry_date, quantity_on_hand, l
         quantity_on_hand,
         "Stock received"
     )
+    record_movement_in_ledger(data, movements[-1])
 
     return batch

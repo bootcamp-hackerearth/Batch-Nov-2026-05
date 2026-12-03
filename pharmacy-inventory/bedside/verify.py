@@ -130,4 +130,8 @@ def verify_and_administer(data, order_id, scanned_patient_id, scanned_barcode,
     if block_reason:
         return {"status_code": 409, "result": "blocked",
                 "block_reason": block_reason, "admin_id": record["admin_id"]}
+
+    order = find_order(data, order_id)
+    order["status"] = "completed"
+
     return {"status_code": 200, "result": "administered", "admin_id": record["admin_id"]}

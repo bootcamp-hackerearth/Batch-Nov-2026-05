@@ -192,12 +192,14 @@ def dispense_medication(data, order_id, quantity, actor_id, current_time=None):
             ledger_balances[location] = new_balance
 
             ledger_entry = {
-                "entry_id": str(uuid.uuid4()),
-                "product_id": product_id,
-                "location": location,
-                "movement_id": movement_id,
-                "running_balance": new_balance
-            }
+            "entry_id": str(uuid.uuid4()),
+            "product_id": product_id,
+            "location": location,
+            "movement_id": movement_id,
+            "quantity": signed_qty,
+            "running_balance": new_balance,
+            "at": now_iso
+        }
 
             new_ledger_entries.append(ledger_entry)
 

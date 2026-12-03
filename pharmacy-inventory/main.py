@@ -50,19 +50,23 @@ def main():
                 result = list_products(data)
 
                 print("\nPRODUCT LIST")
-                print("-" * 75)
-                print(f"{'Product ID':<12}{'Name':<18}{'Form':<13}{'Strength':<12}{'Standard Unit':<15}")
-                print("-" * 75)
+                print("-" * 115)
+                print(f"{'Product ID':<12}{'Name':<18}{'Form':<13}{'Strength':<12}{'Standard Unit':<15}{'Barcodes':<25}{'Controlled Schedule':<20}")
+                print("-" * 115)
 
                 for product in result["products"]:
+                    barcodes = ", ".join(product.get("barcodes", []))
+                    schedule = product.get("controlled_schedule") or "none"
+
                     print(
                         f"{product['product_id']:<12}"
                         f"{product['name']:<18}"
                         f"{product['form']:<13}"
                         f"{product['strength']:<12}"
                         f"{product['standard_unit']:<15}"
+                        f"{barcodes:<25}"
+                        f"{schedule:<20}"
                     )
-
                 print("-" * 75)
 
             elif action == "2":
