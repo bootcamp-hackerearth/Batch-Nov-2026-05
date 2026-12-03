@@ -1,12 +1,15 @@
 from storage import open_data, save_data
 from stock.batches import batches
 from stock.movements import movements
-from catalogue.master import list_products
+from catalogue.master import list_products,create_product
 from stock.receipts import receive_stock
 from stock.batches import view_batches
 from dispense.fefo import dispense_medication
 from expiry.job import run_expiry_job, get_near_expiry_warnings
 from reports.reconciliation import reconciliation_report
+from bedside.verify import verify_and_administer
+from controlled.handover import shift_handover
+from controlled.ledger import get_ledger_balance, is_controlled
 
 
 def display_menu():
@@ -167,7 +170,25 @@ def main():
                 print("Dispensing failed:", error)
 
         elif choice == "4":
-            print("Bedside Verification")
+            try:
+                order_id = input("Order ID: ")
+                patient_id = input("Patient wristband ID: ")
+                barcode = input("Product barcode: ")
+                dose = input("Dose: ")
+                route = input("Route: ")
+
+                result = verify_and_administer(
+                    data, order_id, patient_id, barcode, dose, route
+                )
+
+                if result["status_code"] == 200:
+                    print("Administration successful.")
+                else:
+                    print("Administration blocked:",
+                          result["block_reason"])
+
+            except (ValueError, KeyError) as error:
+                print("Verification failed:", error)
 
         elif choice == "5":
             run_expiry_job(data)
@@ -179,7 +200,79 @@ def main():
                 print(warning)
 
         elif choice == "6":
-            print("Controlled Substance Ledger and Handover")
+            print("\n===== CONTROLLED SUBSTANCE LEDGER AND HANDOVER =====")
+            print("1. View Controlled Ledger")
+            print("2. Shift Handover")
+
+            action = input("Enter choice: ")
+
+            if action == "1":
+                if not data["ledger"]:
+                    print("No controlled ledger entries available.")
+                else:
+                    print("\nCONTROLLED SUBSTANCE LEDGER")
+                    for entry in data["ledger"]:
+                        print(
+                            "Product:", entry["product_id"],
+                            "| Location:", entry["location"],
+                            "| Movement:", entry["movement_id"],
+                            "| Quantity:", entry.get("quantity", "N/A"),
+                            "| Running Balance:", entry["running_balance"],
+                            "| Date:", entry["at"]
+                        )
+
+            elif action == "2":
+                location = input("Enter location: ")
+
+                product_ids = set()
+
+                for batch in data["batches"]:
+                    if batch["location"] == location:
+                        product = next(
+                            (p for p in data["products"]
+                             if p["product_id"] == batch["product_id"]),
+                            None
+                        )
+
+                        if is_controlled(product):
+                            product_ids.add(product["product_id"])
+
+                if not product_ids:
+                    print("No controlled products found at this location.")
+                else:
+                    counts = []
+
+                    for product_id in sorted(product_ids):
+                        counted = int(input(
+                            "Physical count for " + product_id + ": "
+                        ))
+
+                        counts.append({
+                            "product_id": product_id,
+                            "counted": counted
+                        })
+
+                    staff_1 = input("First staff ID: ")
+                    staff_2 = input("Second staff ID: ")
+
+                    result = shift_handover(
+                        data, location, counts, staff_1, staff_2
+                    )
+
+                    if result["status_code"] == 200:
+                        print("Shift handover recorded.")
+
+                        if result["discrepancies"]:
+                            print("Discrepancies found:")
+                            for case in result["discrepancies"]:
+                                print(case)
+                        else:
+                            print("No discrepancies found.")
+                    else:
+                        print("Handover failed:", result["error"])
+
+            else:
+                print("Invalid choice.")
 
         elif choice == "7":
             ledger_data = []
