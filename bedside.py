@@ -1,5 +1,5 @@
 """
-F-04: Bedside verification (HC-CP-05)
+F-04: Bedside verification 
 
 At administration the nurse scans the patient wristband and the product barcode.
 The system checks patient, product, dose, route and time window against the
@@ -49,7 +49,6 @@ def to_date(value):
     return date.fromisoformat(value)
 
 
-# ---------- the checks ----------
 
 def _check(data, order_id, scanned_patient_id, scanned_barcode, dose, route, at, batch_id):
     """Return None if everything matches, otherwise the block reason."""
