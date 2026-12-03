@@ -1,4 +1,5 @@
 from datetime import datetime, date
+from zoneinfo import ZoneInfo
 
 batches = []
 
@@ -35,7 +36,7 @@ def add_batch(
         "quantity_on_hand": quantity_on_hand,
         "location": location,
         "status": "available",
-        "received_at": datetime.now()
+        "received_at": datetime.now(ZoneInfo("Asia/Kolkata"))
     }
 
     batches.append(batch)

@@ -215,4 +215,6 @@ def dispense_medication(data, order_id, quantity, actor_id, current_time=None):
     if controlled_item:
         data["controlled_ledger"].extend(new_ledger_entries)
 
+    # order["status"] = "dispensed"
+
     return new_movements

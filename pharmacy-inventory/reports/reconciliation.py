@@ -23,7 +23,7 @@ def reconciliation_report(ledger_data, physical_counts):
 
                 report.append(report_item)
 
-                if ledger_item["is_controlled"] and variance > 0:
+                if ledger_item["is_controlled"] and variance != 0:
                     discrepancy = {
                         "case_id": "D" + str(len(discrepancies) + 1).zfill(3),
                         "product_id": ledger_item["product_id"],

@@ -65,6 +65,6 @@ def view_movements():
         print("Batch ID:", movement["batch_id"])
         print("Product ID:", movement["product_id"])
         print("Type:", movement["type"])
-        print("Quantity:", movement["quantity_on_hand"])
+        print("Quantity:", movement["quantity"])
         print("Reason:", movement["reason"])
         print("Date:", movement["at"])

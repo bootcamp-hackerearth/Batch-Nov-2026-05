@@ -1,7 +1,10 @@
 import json
+from decimal import Decimal
 import os
 from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
+INDIA_TIMEZONE = ZoneInfo("Asia/Kolkata")
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE_FILE = os.path.join(HERE, "sample_data.json")
 DATA_FILE = os.path.join(HERE, "data.json")
@@ -11,7 +14,7 @@ LIST_KEYS = ("products", "orders", "batches", "movements",
 
 def build_sample_data(path=SAMPLE_FILE, now=None):
     
-    now = now or datetime.now()
+    now = now or datetime.now(INDIA_TIMEZONE)
     with open(path) as f:
         sample = json.load(f)
 
@@ -60,9 +63,10 @@ def build_sample_data(path=SAMPLE_FILE, now=None):
     return data
 
 def _to_text(value):
-    
     if isinstance(value, (date, datetime)):
         return value.isoformat()
+    if isinstance(value, Decimal):
+        return float(value)
     raise TypeError("Cannot save " + str(type(value)))
 
 def save_data(data, path=DATA_FILE):
