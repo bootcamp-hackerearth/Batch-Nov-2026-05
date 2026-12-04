@@ -1,16 +1,9 @@
 ﻿"""
-F-06 (part 2): Shift handover for controlled substances (R-04, R-05)
+F-06 (part 2): Shift handover for controlled substances 
 
 At each shift change, TWO DIFFERENT staff count the controlled stock at a location.
 Each count is compared with the ledger balance. Any difference opens a discrepancy case.
 
-    ledger 20, counted 18  ->  discrepancy case, variance -2   (T-05)
-    staff_1 == staff_2     ->  422                              (T-04)
-
-`data` keys used:
-    data["controlled_ledger"] - read balances
-    data["discrepancies"] - new cases (created if missing)
-    data["handovers"]         - log of every handover (created if missing)
 """
 
 import uuid
@@ -24,12 +17,9 @@ def _error(message):
 def shift_handover(data, location, counts, staff_1, staff_2, at=None):
     """
     location: e.g. "WARD-3"
-    counts:   [{"product_id": "P-MORPH-10", "counted": 18}, ...]
+    counts:   [{"product_id": "P-MORPH-10", "counted": 18}, ]
     staff_1, staff_2: IDs of the two people counting
 
-    Returns:
-        {"status_code": 200, "discrepancies": [...]}   (empty list if everything matches)
-        {"status_code": 422, "error": "..."}          (invalid request, nothing saved)
     """
     at = at or now_local().isoformat()
 
