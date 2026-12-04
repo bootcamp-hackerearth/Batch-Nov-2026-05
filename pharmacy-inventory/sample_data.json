@@ -1,0 +1,34 @@
+{
+  "products": [
+    {"product_id": "P001", "name": "Paracetamol", "form": "tablet", "strength": "500mg",
+     "standard_unit": "tablet", "barcodes": ["8901001"], "controlled_schedule": "none"},
+    {"product_id": "P002", "name": "Amoxicillin", "form": "tablet", "strength": "250mg",
+     "standard_unit": "tablet", "barcodes": ["8901002"], "controlled_schedule": "none"},
+    {"product_id": "P003", "name": "Ceftriaxone", "form": "injection", "strength": "1g",
+     "standard_unit": "ml", "barcodes": ["8901003"], "controlled_schedule": "none"},
+    {"product_id": "P004", "name": "Cough Syrup", "form": "syrup", "strength": "100ml",
+     "standard_unit": "ml", "barcodes": ["8901004", "HOSP-P004"], "controlled_schedule": "none"},
+    {"product_id": "P005", "name": "Morphine", "form": "injection", "strength": "10mg",
+     "standard_unit": "ml", "barcodes": ["8901005"], "controlled_schedule": "X"},
+    {"product_id": "P006", "name": "Diazepam", "form": "tablet", "strength": "5mg",
+     "standard_unit": "tablet", "barcodes": ["8901006"], "controlled_schedule": "H1"}
+  ],
+  "batches": [
+    {"product_id": "P001", "lot_number": "PCM-A", "expiry_in_days": 60,  "quantity": 100, "location": "PHARMACY"},
+    {"product_id": "P001", "lot_number": "PCM-B", "expiry_in_days": 200, "quantity": 100, "location": "PHARMACY"},
+    {"product_id": "P001", "lot_number": "PCM-C", "expiry_in_days": 20,  "quantity": 40,  "location": "WARD-A"},
+    {"product_id": "P002", "lot_number": "AMX-A", "expiry_in_days": 120, "quantity": 80,  "location": "PHARMACY"},
+    {"product_id": "P003", "lot_number": "CEF-A", "expiry_in_days": 90,  "quantity": 50,  "location": "PHARMACY"},
+    {"product_id": "P004", "lot_number": "SYR-A", "expiry_in_days": 150, "quantity": 30,  "location": "WARD-B"},
+    {"product_id": "P005", "lot_number": "MOR-A", "expiry_in_days": 300, "quantity": 20,  "location": "VAULT"},
+    {"product_id": "P006", "lot_number": "DIA-A", "expiry_in_days": 250, "quantity": 30,  "location": "VAULT"}
+  ],
+  "orders": [
+    {"order_id": "ORD-001", "patient_id": "PAT-001", "product_id": "P001", "dose": 1,  "unit": "tablet", "route": "oral", "scheduled_in_minutes": 0},
+    {"order_id": "ORD-002", "patient_id": "PAT-002", "product_id": "P002", "dose": 1,  "unit": "tablet", "route": "oral", "scheduled_in_minutes": 0},
+    {"order_id": "ORD-003", "patient_id": "PAT-003", "product_id": "P003", "dose": 2,  "unit": "ml",     "route": "IV",   "scheduled_in_minutes": 0},
+    {"order_id": "ORD-004", "patient_id": "PAT-004", "product_id": "P005", "dose": 1,  "unit": "ml",     "route": "IV",   "scheduled_in_minutes": 0},
+    {"order_id": "ORD-005", "patient_id": "PAT-005", "product_id": "P004", "dose": 10, "unit": "ml",     "route": "oral", "scheduled_in_minutes": 0},
+    {"order_id": "ORD-006", "patient_id": "PAT-006", "product_id": "P001", "dose": 1,  "unit": "tablet", "route": "oral", "scheduled_in_minutes": 180}
+  ]
+}
