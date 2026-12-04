@@ -1,7 +1,7 @@
 from storage import open_data, save_data
 from stock.batches import batches
 from stock.movements import movements
-from catalogue.master import list_products,create_product
+from catalogue.master import list_products, create_product, update_product
 from stock.receipts import receive_stock
 from stock.batches import view_batches
 from dispense.fefo import dispense_medication
@@ -43,6 +43,7 @@ def main():
             print("\n===== PRODUCT MANAGEMENT =====")
             print("1. View Products")
             print("2. Add Product")
+            print("3. Update Product")
 
             action = input("Enter choice: ")
 
@@ -105,8 +106,52 @@ def main():
                 except (ValueError, KeyError) as error:
                     print("Product addition failed:", error)
 
+
+            elif action == "3":
+                try:
+                    product_id = input("Enter Product ID to update: ")
+
+                    print("\nFields to update:")
+                    print("1. Name")
+                    print("2. Form")
+                    print("3. Strength")
+                    print("4. Controlled Schedule")
+                    print("5. Standard Unit")
+
+                    field_choice = input("Choose field: ")
+
+                    fields = {
+                        "1": "name",
+                        "2": "form",
+                        "3": "strength",
+                        "4": "controlled_schedule",
+                        "5": "standard_unit"
+                    }
+
+                    if field_choice not in fields:
+                        print("Invalid field choice.")
+                    else:
+                        field = fields[field_choice]
+                        value = input("Enter new value: ")
+
+                        if field == "controlled_schedule" and value.strip().lower() == "none":
+                            value = None
+
+                        result = update_product(
+                            data, product_id, **{field: value}
+                        )
+
+                        if result["status_code"] == 200:
+                            print("Product updated successfully.")
+                        else:
+                            print("Product update failed:", result["error"])
+
+                except (ValueError, KeyError) as error:
+                    print("Product update failed:", error)
+
             else:
                 print("Invalid choice.")
+                    
         elif choice == "2":
             print("\n===== BATCH AND STOCK MANAGEMENT =====")
             print("1. View Batches")
