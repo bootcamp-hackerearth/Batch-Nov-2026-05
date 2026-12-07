@@ -28,6 +28,14 @@ def add_batch(
     if quantity_on_hand <= 0:
         raise ValueError("Quantity must be greater than zero.")
 
+    today = date.today()
+    days_remaining = (expiry - today).days
+
+    if days_remaining <= 30:
+        status = "near_expiry"
+    else:
+        status = "available"
+
     batch = {
         "batch_id": batch_id,
         "product_id": product_id,
@@ -35,7 +43,7 @@ def add_batch(
         "expiry_date": expiry,
         "quantity_on_hand": quantity_on_hand,
         "location": location,
-        "status": "available",
+        "status": status,
         "received_at": datetime.now(ZoneInfo("Asia/Kolkata"))
     }
 
