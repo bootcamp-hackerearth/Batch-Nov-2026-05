@@ -8,7 +8,34 @@ Each count is compared with the ledger balance. Any difference opens a discrepan
 
 import uuid
 from controlled.ledger import (get_ledger_balance, find_product, is_controlled, now_local)
+from dataclasses import dataclass
 
+@dataclass
+class DiscrepancyCase:
+    case_id: str
+    product_id: str
+    location: str
+    expected: int
+    counted: int
+    variance: int
+    status: str
+    opened_at: str
+    staff_1: str
+    staff_2: str
+
+    def to_dict(self):
+        return {
+            "case_id": self.case_id,
+            "product_id": self.product_id,
+            "location": self.location,
+            "expected": self.expected,
+            "counted": self.counted,
+            "variance": self.variance,
+            "status": self.status,
+            "opened_at": self.opened_at,
+            "staff_1": self.staff_1,
+            "staff_2": self.staff_2,
+        }
 
 def _error(message):
     return {"status_code": 422, "error": message}
@@ -50,18 +77,18 @@ def shift_handover(data, location, counts, staff_1, staff_2, at=None):
 
         # R-05: any variance other than zero opens a case (T-05, TS-02)
         if variance != 0:
-            case = {
-                "case_id": str(uuid.uuid4()),
-                "product_id": c["product_id"],
-                "location": location,
-                "expected": expected,
-                "counted": c["counted"],
-                "variance": variance,
-                "status": "open",
-                "opened_at": at,
-                "staff_1": s1,
-                "staff_2": s2,
-            }
+            case = DiscrepancyCase(
+            case_id=str(uuid.uuid4()),
+            product_id=c["product_id"],
+            location=location,
+            expected=expected,
+            counted=c["counted"],
+            variance=variance,
+            status="open",
+            opened_at=at,
+            staff_1=s1,
+            staff_2=s2,
+        ).to_dict()
             data.setdefault("discrepancies", []).append(case)
             discrepancies.append(case)
 

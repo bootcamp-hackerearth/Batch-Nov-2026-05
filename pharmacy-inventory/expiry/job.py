@@ -8,11 +8,36 @@ expiry_date on or before today (R-03) and flag batches within 30 days
 
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
+from dataclasses import dataclass
 
 NEAR_EXPIRY_DAYS = 30
 EXPIRY_JOB_TIME = "00:15"
 TIMEZONE = "Asia/Kolkata"
 ACTIVE_BATCH_STATUSES = {"available", "near_expiry"}
+
+@dataclass
+class ExpiryBatch:
+    batch_id: str
+    product_id: str
+    expiry_date: date
+
+    @classmethod
+    def from_dict(cls, batch):
+        return cls(
+            batch_id=batch["batch_id"],
+            product_id=batch["product_id"],
+            expiry_date=to_date(batch["expiry_date"])
+        )
+
+    def days_remaining(self, today):
+        return (self.expiry_date - today).days
+
+    def is_expired(self, today):
+        return self.days_remaining(today) <= 0
+
+    def is_near_expiry(self, today, near_expiry_days):
+        days = self.days_remaining(today)
+        return 0 < days <= near_expiry_days
 
 
 def to_date(value):
@@ -62,13 +87,13 @@ def run_expiry_job(data, today=None, near_expiry_days=NEAR_EXPIRY_DAYS):
         if batch.get("status") not in ACTIVE_BATCH_STATUSES:
             continue
 
-        expiry = to_date(batch["expiry_date"])
-        days_remaining = (expiry - run_date).days
+        expiry_batch = ExpiryBatch.from_dict(batch)
+        days_remaining = expiry_batch.days_remaining(run_date)
 
-        if days_remaining <= 0:
+        if expiry_batch.is_expired(run_date):
             batch["status"] = "quarantined"
             quarantined.append(batch["batch_id"])
-        elif days_remaining <= near_expiry_days:
+        elif expiry_batch.is_near_expiry(run_date, near_expiry_days):
             batch["status"] = "near_expiry"
             near_expiry.append(batch["batch_id"])
             warnings.append(_build_warning(batch, days_remaining))

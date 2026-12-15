@@ -73,3 +73,30 @@ def test_view_batches_returns_batches():
 
 def test_view_batches_empty():
     assert view_batches() == []
+
+def test_stream_batches():
+    from stock.batches import stream_batches
+
+    add_valid_batch()
+
+    result = list(stream_batches())
+
+    assert len(result) == 1
+    assert result[0]["batch_id"] == "B001"
+
+
+def test_batch_string_representation():
+    add_valid_batch()
+
+    batch = batch_module.batches[0]
+
+    assert str(batch_module.Batch(
+        batch_id=batch["batch_id"],
+        product_id=batch["product_id"],
+        lot_number=batch["lot_number"],
+        expiry_date=batch["expiry_date"],
+        quantity_on_hand=batch["quantity_on_hand"],
+        location=batch["location"],
+        status=batch["status"],
+        received_at=batch["received_at"]
+    )) == "Batch: B001 | Product: P001"

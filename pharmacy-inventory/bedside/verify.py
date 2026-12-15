@@ -9,10 +9,35 @@ No override is allowed (rule R-01).
 """
 
 import uuid
+
+from dataclasses import dataclass
 from datetime import datetime, timedelta, date
 
 WINDOW = timedelta(minutes=60)          #  scheduled time +/- 60 minutes
 USABLE_BATCH_STATUSES = {"available", "near_expiry"}   
+
+@dataclass
+class Administration:
+    admin_id: str
+    order_id: str
+    batch_id: str | None
+    scanned_patient_id: str
+    scanned_barcode: str
+    result: str
+    block_reason: str | None
+    at: str
+
+    def to_dict(self):
+        return {
+            "admin_id": self.admin_id,
+            "order_id": self.order_id,
+            "batch_id": self.batch_id,
+            "scanned_patient_id": self.scanned_patient_id,
+            "scanned_barcode": self.scanned_barcode,
+            "result": self.result,
+            "block_reason": self.block_reason,
+            "at": self.at,
+        }
 
 
 def find_order(data, order_id):
@@ -115,16 +140,16 @@ def verify_and_administer(data, order_id, scanned_patient_id, scanned_barcode,
                           dose, route, at, batch_id)
     result = "blocked" if block_reason else "administered"
 
-    record = {
-        "admin_id": str(uuid.uuid4()),
-        "order_id": order_id,
-        "batch_id": batch_id,
-        "scanned_patient_id": scanned_patient_id,
-        "scanned_barcode": scanned_barcode,
-        "result": result,
-        "block_reason": block_reason,
-        "at": at.isoformat(),
-    }
+    record = Administration(
+    admin_id=str(uuid.uuid4()),
+    order_id=order_id,
+    batch_id=batch_id,
+    scanned_patient_id=scanned_patient_id,
+    scanned_barcode=scanned_barcode,
+    result=result,
+    block_reason=block_reason,
+    at=at.isoformat(),
+    ).to_dict()
     data.setdefault("administrations", []).append(record)
 
     if block_reason:

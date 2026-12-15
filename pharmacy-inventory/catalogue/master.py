@@ -6,9 +6,46 @@ other), strength, controlled_schedule (nullable), standard_unit, and barcode
 mappings (barcode, product_id, symbology such as GTIN-14, GS1-128, local).
 """
 
+from dataclasses import dataclass, field
+
 VALID_FORMS = {"tablet", "injection", "syrup", "other"}
 VALID_SYMBOLOGIES = {"GTIN-14", "GS1-128", "local"}
 UPDATABLE_FIELDS = {"name", "form", "strength", "controlled_schedule", "standard_unit"}
+
+@dataclass
+class Product:
+    product_id: str
+    name: str
+    form: str
+    strength: str
+    standard_unit: str
+    controlled_schedule: str = None
+    barcodes: list = field(default_factory=list)
+
+    def to_dict(self):
+        return {
+            "product_id": self.product_id,
+            "name": self.name,
+            "form": self.form,
+            "strength": self.strength,
+            "barcodes": self.barcodes,
+            "controlled_schedule": self.controlled_schedule,
+            "standard_unit": self.standard_unit,
+        }
+
+
+@dataclass
+class ProductBarcode:
+    barcode: str
+    product_id: str
+    symbology: str = "local"
+
+    def to_dict(self):
+        return {
+            "barcode": self.barcode,
+            "product_id": self.product_id,
+            "symbology": self.symbology,
+        }
 
 
 def find_product(data, product_id):
@@ -98,24 +135,26 @@ def create_product(data, product_id, name, form, strength, standard_unit,
             return {"status_code": 409, "result": "error", "error": "duplicate barcode"}
         seen.add(barcode)
 
-    product = {
-        "product_id": product_id.strip(),
-        "name": name.strip(),
-        "form": normalized_form,
-        "strength": strength.strip(),
-        "barcodes": [b for b, _ in entries],
-        "controlled_schedule": controlled_schedule,
-        "standard_unit": standard_unit.strip(),
-    }
+    product = Product(
+    product_id=product_id.strip(),
+    name=name.strip(),
+    form=normalized_form,
+    strength=strength.strip(),
+    standard_unit=standard_unit.strip(),
+    controlled_schedule=controlled_schedule,
+    barcodes=[b for b, _ in entries],
+    ).to_dict()
     data.setdefault("products", []).append(product)
 
     mappings = data.setdefault("barcode_mappings", [])
     for barcode, symbology in entries:
-        mappings.append({
-            "barcode": barcode,
-            "product_id": product["product_id"],
-            "symbology": symbology,
-        })
+        mappings.append(
+        ProductBarcode(
+        barcode=barcode,
+        product_id=product["product_id"],
+        symbology=symbology,
+    ).to_dict()
+    )
 
     return {"status_code": 201, "result": "created", "product": product}
 
@@ -185,11 +224,11 @@ def add_barcode(data, product_id, barcode, symbology="local"):
     if find_product_by_barcode(data, barcode) is not None:
         return {"status_code": 409, "result": "error", "error": "duplicate barcode"}
 
-    mapping = {
-        "barcode": barcode,
-        "product_id": product_id,
-        "symbology": symbology,
-    }
+    mapping = ProductBarcode(
+    barcode=barcode,
+    product_id=product_id,
+    symbology=symbology,
+    ).to_dict()
     data.setdefault("barcode_mappings", []).append(mapping)
     product.setdefault("barcodes", []).append(barcode)
 

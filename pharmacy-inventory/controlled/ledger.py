@@ -15,8 +15,30 @@ Entries are append-only : we only ever add rows, never edit or delete.
 import uuid
 from datetime import datetime
 from zoneinfo import ZoneInfo
+from dataclasses import dataclass
 
 TIMEZONE = ZoneInfo("Asia/Kolkata")
+
+@dataclass
+class ControlledLedger:
+    entry_id: str
+    product_id: str
+    location: str
+    movement_id: str
+    quantity: int
+    running_balance: int
+    at: str
+
+    def to_dict(self):
+        return {
+            "entry_id": self.entry_id,
+            "product_id": self.product_id,
+            "location": self.location,
+            "movement_id": self.movement_id,
+            "quantity": self.quantity,
+            "running_balance": self.running_balance,
+            "at": self.at,
+        }
 
 
 def now_local():
@@ -63,15 +85,15 @@ def add_ledger_entry(data, product_id, location, movement_id, quantity, at=None)
         raise ValueError(
             f"ledger balance for {product_id} at {location} cannot go below 0")
 
-    entry = {
-        "entry_id": str(uuid.uuid4()),
-        "product_id": product_id,
-        "location": location,
-        "movement_id": movement_id,
-        "quantity": quantity,
-        "running_balance": new_balance,
-        "at": (at or now_local()).isoformat() if not isinstance(at, str) else at,
-    }
+    entry = ControlledLedger(
+    entry_id=str(uuid.uuid4()),
+    product_id=product_id,
+    location=location,
+    movement_id=movement_id,
+    quantity=quantity,
+    running_balance=new_balance,
+    at=(at or now_local()).isoformat() if not isinstance(at, str) else at,
+    ).to_dict()
     data.setdefault("ledger", []).append(entry)
     return entry
 

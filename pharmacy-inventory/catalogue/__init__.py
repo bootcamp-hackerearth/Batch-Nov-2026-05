@@ -1,6 +1,8 @@
 """F-01: Product and barcode master package."""
 
 from catalogue.master import (
+    Product,
+    ProductBarcode,
     UPDATABLE_FIELDS,
     VALID_FORMS,
     VALID_SYMBOLOGIES,
@@ -28,4 +30,6 @@ __all__ = [
     "list_products",
     "lookup_by_barcode",
     "update_product",
+    "Product",
+    "ProductBarcode",
 ]

@@ -3,9 +3,22 @@ from zoneinfo import ZoneInfo
 from decimal import Decimal
 import uuid
 
+from dataclasses import dataclass
 
 NEAR_EXPIRY_DAYS = 30
 INDIA_TIMEZONE = ZoneInfo("Asia/Kolkata")
+@dataclass
+class MedicationOrder:
+    order_id: str
+    product_id: str
+    status: str = "active"
+
+    def to_dict(self):
+        return {
+            "order_id": self.order_id,
+            "product_id": self.product_id,
+            "status": self.status,
+        }
 
 
 def parse_date(value):
@@ -29,14 +42,19 @@ def parse_received_at(value):
 
 def find_active_order(orders, order_id):
     """Find an active medication order."""
-    for order in orders:
-        if order.get("order_id") == order_id:
-            if order.get("status") != "active":
+    for order_data in orders:
+        order = MedicationOrder(
+            order_id=order_data["order_id"],
+            product_id=order_data["product_id"],
+            status=order_data.get("status", "active")
+        )
+
+        if order.order_id == order_id:
+            if order.status != "active":
                 raise ValueError(f"Order '{order_id}' is not active.")
-            return order
+            return order.to_dict()
 
     raise ValueError(f"Order '{order_id}' was not found.")
-
 
 def can_use_batch(batch, today_date):
     """Check whether a batch is eligible for dispensing."""
