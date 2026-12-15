@@ -1,0 +1,20 @@
+.env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+# Runtime and backup data
+data.json
+data_backup.json
+data_before_ledger_fix.json
+data_damaged.json
+data_test_backup.json
+
+# Database backups
+*.sql.bak
+pharmacy_inventory_before_import.sql
+
+
+# Old unused test file
+tests/test_fefo_old.py
