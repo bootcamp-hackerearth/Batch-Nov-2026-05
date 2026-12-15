@@ -106,12 +106,23 @@ def test_quarantined_batch_blocks(data):
 
 
 def test_every_attempt_is_logged(data):
+    patient_order = data["orders"][0].copy()
+    patient_order["order_id"] = "ORD-PATIENT"
+    data["orders"].append(patient_order)
+
+    route_order = data["orders"][0].copy()
+    route_order["order_id"] = "ORD-ROUTE"
+    data["orders"].append(route_order)
+
     give(data)
-    give(data, scanned_patient_id="PAT-2")
-    give(data, route="IV")
+    give(data, order_id="ORD-PATIENT", scanned_patient_id="PAT-2")
+    give(data, order_id="ORD-ROUTE", route="IV")
+
     logged = data["administrations"]
+
     assert [a["result"] for a in logged] == ["administered", "blocked", "blocked"]
     assert logged[1]["block_reason"] == "patient mismatch"
+    assert logged[2]["block_reason"] == "route mismatch"
 
 
 def test_no_override_parameter_exists(data):

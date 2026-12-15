@@ -1,5 +1,5 @@
-"""
-F-04: Bedside verification (HC-CP-05)
+﻿"""
+F-04: Bedside verification 
 
 At administration the nurse scans the patient wristband and the product barcode.
 The system checks patient, product, dose, route and time window against the
@@ -49,7 +49,6 @@ def to_date(value):
     return date.fromisoformat(value)
 
 
-# ---------- the checks ----------
 
 def _check(data, order_id, scanned_patient_id, scanned_barcode, dose, route, at, batch_id):
     """Return None if everything matches, otherwise the block reason."""
@@ -111,8 +110,7 @@ def verify_and_administer(data, order_id, scanned_patient_id, scanned_barcode,
     Every attempt (allowed or blocked) is written to data["administrations"].
     There is deliberately no override parameter (R-01).
     """
-    at = to_datetime(at) if at is not None else datetime.now()
-
+    at = to_datetime(at) if at is not None else datetime.now().astimezone()
     block_reason = _check(data, order_id, scanned_patient_id, scanned_barcode,
                           dose, route, at, batch_id)
     result = "blocked" if block_reason else "administered"
@@ -132,4 +130,8 @@ def verify_and_administer(data, order_id, scanned_patient_id, scanned_barcode,
     if block_reason:
         return {"status_code": 409, "result": "blocked",
                 "block_reason": block_reason, "admin_id": record["admin_id"]}
+
+    order = find_order(data, order_id)
+    order["status"] = "completed"
+
     return {"status_code": 200, "result": "administered", "admin_id": record["admin_id"]}
