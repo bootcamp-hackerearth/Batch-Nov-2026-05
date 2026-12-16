@@ -11,20 +11,22 @@ VALID_SYMBOLOGIES = {"GTIN-14", "GS1-128", "local"}
 UPDATABLE_FIELDS = {"name", "form", "strength", "controlled_schedule", "standard_unit"}
 
 
+# Finds and returns a product using its product ID
+
 def find_product(data, product_id):
     for product in data.get("products", []):
         if product["product_id"] == product_id:
             return product
     return None
 
-
+# Finds and returns a barcode mapping using its barcode
 def find_barcode_mapping(data, barcode):
     for mapping in data.get("barcode_mappings", []):
         if mapping["barcode"] == barcode:
             return mapping
     return None
 
-
+# Finds a product using its barcode from mappings or product records
 def find_product_by_barcode(data, barcode):
     mapping = find_barcode_mapping(data, barcode)
     if mapping is not None:
@@ -34,11 +36,11 @@ def find_product_by_barcode(data, barcode):
             return product
     return None
 
-
+# Checks whether a value is a non-empty string
 def _is_non_empty_str(value):
     return isinstance(value, str) and bool(value.strip())
 
-
+# Converts barcode inputs into a standard list of barcode and symbology pairs
 def _normalize_barcode_entries(barcodes):
     """Normalize barcode inputs into a list of (barcode, symbology) tuples."""
     if barcodes is None:
@@ -55,7 +57,7 @@ def _normalize_barcode_entries(barcodes):
 
 
 # ---------- product master operations ----------
-
+# Creates a new product after validating its details and barcode mappings
 def create_product(data, product_id, name, form, strength, standard_unit,
                    controlled_schedule=None, barcodes=None):
     """
@@ -119,7 +121,7 @@ def create_product(data, product_id, name, form, strength, standard_unit,
 
     return {"status_code": 201, "result": "created", "product": product}
 
-
+# Retrieves a product by ID and returns a success or not-found response
 def get_product(data, product_id):
     """Fetch a product by product_id."""
     product = find_product(data, product_id)
@@ -127,7 +129,7 @@ def get_product(data, product_id):
         return {"status_code": 404, "result": "error", "error": "product not found"}
     return {"status_code": 200, "result": "ok", "product": product}
 
-
+# Returns all products with optional form and controlled-status filters
 def list_products(data, form=None, controlled_only=False):
     """List products, optionally filtered by form or controlled status."""
     products = data.get("products", [])
@@ -140,7 +142,7 @@ def list_products(data, form=None, controlled_only=False):
         products = [p for p in products if p.get("controlled_schedule") is not None]
     return {"status_code": 200, "result": "ok", "products": list(products)}
 
-
+# Updates allowed fields of an existing product after validating the values
 def update_product(data, product_id, **fields):
     """Update mutable fields on an existing product."""
     product = find_product(data, product_id)
@@ -195,7 +197,7 @@ def add_barcode(data, product_id, barcode, symbology="local"):
 
     return {"status_code": 201, "result": "created", "mapping": mapping}
 
-
+# Adds a new barcode mapping to an existing product after validation
 def lookup_by_barcode(data, barcode):
     """Resolve a barcode to its product and mapping metadata."""
     product = find_product_by_barcode(data, barcode)

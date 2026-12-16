@@ -1,0 +1,336 @@
+{
+  "products": [
+    {
+      "product_id": "P001",
+      "name": "Paracetamol",
+      "form": "tablet",
+      "strength": "500mg",
+      "standard_unit": "tablet",
+      "barcodes": [
+        "8901001"
+      ],
+      "controlled_schedule": "none"
+    },
+    {
+      "product_id": "P002",
+      "name": "Amoxicillin",
+      "form": "tablet",
+      "strength": "250mg",
+      "standard_unit": "tablet",
+      "barcodes": [
+        "8901002"
+      ],
+      "controlled_schedule": "none"
+    },
+    {
+      "product_id": "P003",
+      "name": "Ceftriaxone",
+      "form": "injection",
+      "strength": "1g",
+      "standard_unit": "ml",
+      "barcodes": [
+        "8901003"
+      ],
+      "controlled_schedule": "none"
+    },
+    {
+      "product_id": "P004",
+      "name": "Cough Syrup",
+      "form": "syrup",
+      "strength": "100ml",
+      "standard_unit": "ml",
+      "barcodes": [
+        "8901004",
+        "HOSP-P004"
+      ],
+      "controlled_schedule": "none"
+    },
+    {
+      "product_id": "P005",
+      "name": "Morphine",
+      "form": "injection",
+      "strength": "10mg",
+      "standard_unit": "ml",
+      "barcodes": [
+        "8901005"
+      ],
+      "controlled_schedule": "X"
+    },
+    {
+      "product_id": "P006",
+      "name": "Diazepam",
+      "form": "tablet",
+      "strength": "5mg",
+      "standard_unit": "tablet",
+      "barcodes": [
+        "8901006"
+      ],
+      "controlled_schedule": "H1"
+    }
+  ],
+  "orders": [
+    {
+      "order_id": "ORD-001",
+      "patient_id": "PAT-001",
+      "product_id": "P001",
+      "dose": 1,
+      "unit": "tablet",
+      "route": "oral",
+      "scheduled_time": "2026-12-14T22:42:39.850730+05:30",
+      "status": "active"
+    },
+    {
+      "order_id": "ORD-002",
+      "patient_id": "PAT-002",
+      "product_id": "P002",
+      "dose": 1,
+      "unit": "tablet",
+      "route": "oral",
+      "scheduled_time": "2026-12-14T22:42:39.850730+05:30",
+      "status": "active"
+    },
+    {
+      "order_id": "ORD-003",
+      "patient_id": "PAT-003",
+      "product_id": "P003",
+      "dose": 2,
+      "unit": "ml",
+      "route": "IV",
+      "scheduled_time": "2026-12-14T22:42:39.850730+05:30",
+      "status": "active"
+    },
+    {
+      "order_id": "ORD-004",
+      "patient_id": "PAT-004",
+      "product_id": "P005",
+      "dose": 1,
+      "unit": "ml",
+      "route": "IV",
+      "scheduled_time": "2026-12-14T22:42:39.850730+05:30",
+      "status": "active"
+    },
+    {
+      "order_id": "ORD-005",
+      "patient_id": "PAT-005",
+      "product_id": "P004",
+      "dose": 10,
+      "unit": "ml",
+      "route": "oral",
+      "scheduled_time": "2026-12-14T22:42:39.850730+05:30",
+      "status": "active"
+    },
+    {
+      "order_id": "ORD-006",
+      "patient_id": "PAT-006",
+      "product_id": "P001",
+      "dose": 1,
+      "unit": "tablet",
+      "route": "oral",
+      "scheduled_time": "2026-12-15T01:42:39.850730+05:30",
+      "status": "active"
+    }
+  ],
+  "batches": [
+    {
+      "batch_id": "B001",
+      "product_id": "P001",
+      "lot_number": "PCM-A",
+      "expiry_date": "2027-02-12",
+      "quantity_on_hand": 100,
+      "location": "PHARMACY",
+      "status": "available",
+      "received_at": "2026-12-14T22:42:39.850730+05:30",
+      "note": ""
+    },
+    {
+      "batch_id": "B002",
+      "product_id": "P001",
+      "lot_number": "PCM-B",
+      "expiry_date": "2027-07-02",
+      "quantity_on_hand": 100,
+      "location": "PHARMACY",
+      "status": "available",
+      "received_at": "2026-12-14T22:42:39.850730+05:30",
+      "note": ""
+    },
+    {
+      "batch_id": "B003",
+      "product_id": "P001",
+      "lot_number": "PCM-C",
+      "expiry_date": "2027-01-03",
+      "quantity_on_hand": 40,
+      "location": "WARD-A",
+      "status": "near_expiry",
+      "received_at": "2026-12-14T22:42:39.850730+05:30",
+      "note": ""
+    },
+    {
+      "batch_id": "B004",
+      "product_id": "P002",
+      "lot_number": "AMX-A",
+      "expiry_date": "2027-04-13",
+      "quantity_on_hand": 80,
+      "location": "PHARMACY",
+      "status": "available",
+      "received_at": "2026-12-14T22:42:39.850730+05:30",
+      "note": ""
+    },
+    {
+      "batch_id": "B005",
+      "product_id": "P003",
+      "lot_number": "CEF-A",
+      "expiry_date": "2027-03-14",
+      "quantity_on_hand": 50,
+      "location": "PHARMACY",
+      "status": "available",
+      "received_at": "2026-12-14T22:42:39.850730+05:30",
+      "note": ""
+    },
+    {
+      "batch_id": "B006",
+      "product_id": "P004",
+      "lot_number": "SYR-A",
+      "expiry_date": "2027-05-13",
+      "quantity_on_hand": 30,
+      "location": "WARD-B",
+      "status": "available",
+      "received_at": "2026-12-14T22:42:39.850730+05:30",
+      "note": ""
+    },
+    {
+      "batch_id": "B007",
+      "product_id": "P005",
+      "lot_number": "MOR-A",
+      "expiry_date": "2027-10-10",
+      "quantity_on_hand": 20,
+      "location": "VAULT",
+      "status": "available",
+      "received_at": "2026-12-14T22:42:39.850730+05:30",
+      "note": ""
+    },
+    {
+      "batch_id": "B008",
+      "product_id": "P006",
+      "lot_number": "DIA-A",
+      "expiry_date": "2027-08-21",
+      "quantity_on_hand": 30,
+      "location": "VAULT",
+      "status": "available",
+      "received_at": "2026-12-14T22:42:39.850730+05:30",
+      "note": ""
+    }
+  ],
+  "movements": [
+    {
+      "movement_id": "M001",
+      "batch_id": "B001",
+      "product_id": "P001",
+      "type": "receive",
+      "quantity": 100,
+      "reason": "Sample stock",
+      "order_id": null,
+      "actor_id": "sample-data",
+      "at": "2026-12-14T22:42:39.850730+05:30"
+    },
+    {
+      "movement_id": "M002",
+      "batch_id": "B002",
+      "product_id": "P001",
+      "type": "receive",
+      "quantity": 100,
+      "reason": "Sample stock",
+      "order_id": null,
+      "actor_id": "sample-data",
+      "at": "2026-12-14T22:42:39.850730+05:30"
+    },
+    {
+      "movement_id": "M003",
+      "batch_id": "B003",
+      "product_id": "P001",
+      "type": "receive",
+      "quantity": 40,
+      "reason": "Sample stock",
+      "order_id": null,
+      "actor_id": "sample-data",
+      "at": "2026-12-14T22:42:39.850730+05:30"
+    },
+    {
+      "movement_id": "M004",
+      "batch_id": "B004",
+      "product_id": "P002",
+      "type": "receive",
+      "quantity": 80,
+      "reason": "Sample stock",
+      "order_id": null,
+      "actor_id": "sample-data",
+      "at": "2026-12-14T22:42:39.850730+05:30"
+    },
+    {
+      "movement_id": "M005",
+      "batch_id": "B005",
+      "product_id": "P003",
+      "type": "receive",
+      "quantity": 50,
+      "reason": "Sample stock",
+      "order_id": null,
+      "actor_id": "sample-data",
+      "at": "2026-12-14T22:42:39.850730+05:30"
+    },
+    {
+      "movement_id": "M006",
+      "batch_id": "B006",
+      "product_id": "P004",
+      "type": "receive",
+      "quantity": 30,
+      "reason": "Sample stock",
+      "order_id": null,
+      "actor_id": "sample-data",
+      "at": "2026-12-14T22:42:39.850730+05:30"
+    },
+    {
+      "movement_id": "M007",
+      "batch_id": "B007",
+      "product_id": "P005",
+      "type": "receive",
+      "quantity": 20,
+      "reason": "Sample stock",
+      "order_id": null,
+      "actor_id": "sample-data",
+      "at": "2026-12-14T22:42:39.850730+05:30"
+    },
+    {
+      "movement_id": "M008",
+      "batch_id": "B008",
+      "product_id": "P006",
+      "type": "receive",
+      "quantity": 30,
+      "reason": "Sample stock",
+      "order_id": null,
+      "actor_id": "sample-data",
+      "at": "2026-12-14T22:42:39.850730+05:30"
+    }
+  ],
+  "administrations": [],
+  "ledger": [
+    {
+      "entry_id": "ad0c8d0f-0eec-4f7d-be3e-02ecd56082f1",
+      "product_id": "P005",
+      "location": "VAULT",
+      "movement_id": "M007",
+      "quantity": 20,
+      "running_balance": 20,
+      "at": "2026-12-14T22:42:39.850730+05:30"
+    },
+    {
+      "entry_id": "58a0c291-6fe6-453d-bf60-74936c3e4072",
+      "product_id": "P006",
+      "location": "VAULT",
+      "movement_id": "M008",
+      "quantity": 30,
+      "running_balance": 30,
+      "at": "2026-12-14T22:42:39.850730+05:30"
+    }
+  ],
+  "handovers": [],
+  "discrepancies": []
+}

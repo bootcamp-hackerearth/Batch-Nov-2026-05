@@ -1,137 +1,172 @@
-﻿"""
-F-04: Bedside verification 
-
-At administration the nurse scans the patient wristband and the product barcode.
-The system checks patient, product, dose, route and time window against the
-active medication order. Any mismatch blocks administration and is logged.
-No override is allowed (rule R-01).
-
-"""
-
+﻿
 import uuid
 from datetime import datetime, timedelta, date
 
-WINDOW = timedelta(minutes=60)          #  scheduled time +/- 60 minutes
-USABLE_BATCH_STATUSES = {"available", "near_expiry"}   
 
+class BedsideVerificationService:
 
-def find_order(data, order_id):
-    for order in data.get("orders", []):
-        if order["order_id"] == order_id:
-            return order
-    return None
+    WINDOW = timedelta(minutes=60)
+    USABLE_BATCH_STATUSES = {"available", "near_expiry"}
 
+    def __init__(self):
+        pass
 
-def find_product_by_barcode(data, barcode):
-    for product in data.get("products", []):
-        if barcode in product.get("barcodes", []):
-            return product
-    return None
+    def find_order(self, data, order_id):
+        for order in data.get("orders", []):
+            if order["order_id"] == order_id:
+                return order
+        return None
 
+    def find_product_by_barcode(self, data, barcode):
+        for product in data.get("products", []):
+            if barcode in product.get("barcodes", []):
+                return product
+        return None
 
-def find_batch(data, batch_id):
-    for batch in data.get("batches", []):
-        if batch["batch_id"] == batch_id:
-            return batch
-    return None
+    def find_batch(self, data, batch_id):
+        for batch in data.get("batches", []):
+            if batch["batch_id"] == batch_id:
+                return batch
+        return None
 
+    @staticmethod
+    def to_datetime(value):
+        if isinstance(value, datetime):
+            return value
+        return datetime.fromisoformat(value)
 
-def to_datetime(value):
-    """Accept a datetime or an ISO string """
-    if isinstance(value, datetime):
-        return value
-    return datetime.fromisoformat(value)
+    @staticmethod
+    def to_date(value):
+        if isinstance(value, datetime):
+            return value.date()
+        if isinstance(value, date):
+            return value
+        return date.fromisoformat(value)
 
+    def _check(self, data, order_id, scanned_patient_id,
+               scanned_barcode, dose, route, at, batch_id):
 
-def to_date(value):
-    if isinstance(value, date):
-        return value
-    return date.fromisoformat(value)
+        order = self.find_order(data, order_id)
 
+        if order is None or order.get("status") != "active":
+            return "order not active"
 
+        product = self.find_product_by_barcode(data, scanned_barcode)
 
-def _check(data, order_id, scanned_patient_id, scanned_barcode, dose, route, at, batch_id):
-    """Return None if everything matches, otherwise the block reason."""
+        if product is None:
+            return "unknown product"
 
-    # 1. Order must exist and be active
-    order = find_order(data, order_id)
-    if order is None or order.get("status") != "active":
-        return "order not active"
+        if scanned_patient_id != order["patient_id"]:
+            return "patient mismatch"
 
-    # 2. Barcode must belong to a known product (T-08)
-    product = find_product_by_barcode(data, scanned_barcode)
-    if product is None:
-        return "unknown product"
+        if product["product_id"] != order["product_id"]:
+            return "product mismatch"
 
-    # 3. Right patient (T-01)
-    if scanned_patient_id != order["patient_id"]:
-        return "patient mismatch"
+        if float(dose) != float(order["dose"]):
+            return "dose mismatch"
 
-    # 4. Right medicine
-    if product["product_id"] != order["product_id"]:
-        return "product mismatch"
+        if route.strip().lower() != order["route"].strip().lower():
+            return "route mismatch"
 
-    # 5. Right dose - tolerance 0, must be exactly equal
-    if float(dose) != float(order["dose"]):
-        return "dose mismatch"
+        scheduled = self.to_datetime(order["scheduled_time"])
 
-    # 6. Right route
-    if route.strip().lower() != order["route"].strip().lower():
-        return "route mismatch"
+        if abs(at - scheduled) > self.WINDOW:
+            return "outside window"
 
-    # 7. Right time: within scheduled_time +/- 60 minutes (T-06)
-    scheduled = to_datetime(order["scheduled_time"])
-    if abs(to_datetime(at) - scheduled) > WINDOW:
-        return "outside window"
+        if batch_id is not None:
+            batch = self.find_batch(data, batch_id)
 
-    # 8. Batch must be usable - never quarantined or expired (R-03)
-    if batch_id is not None:
-        batch = find_batch(data, batch_id)
-        if batch is None or batch["product_id"] != product["product_id"]:
-            return "batch not usable"
-        if batch.get("status") not in USABLE_BATCH_STATUSES:
-            return "batch not usable"
-        if to_date(batch["expiry_date"]) <= to_datetime(at).date():
-            return "batch not usable"
+            if batch is None or batch["product_id"] != product["product_id"]:
+                return "batch not usable"
 
-    return None
+            if batch.get("status") not in self.USABLE_BATCH_STATUSES:
+                return "batch not usable"
 
+            if self.to_date(batch["expiry_date"]) <= at.date():
+                return "batch not usable"
 
+        return None
 
-def verify_and_administer(data, order_id, scanned_patient_id, scanned_barcode,
-                          dose, route, at=None, batch_id=None):
-    """
-    Verify at bedside and administer.
+    def verify_and_administer(
+        self,
+        data,
+        order_id,
+        scanned_patient_id,
+        scanned_barcode,
+        dose,
+        route,
+        at=None,
+        batch_id=None
+    ):
 
-    Returns:
-        {"status_code": 200, "result": "administered", "admin_id": ...}
-        {"status_code": 409, "result": "blocked", "block_reason": ..., "admin_id": ...}
+        at = (
+            self.to_datetime(at)
+            if at is not None
+            else datetime.now().astimezone()
+        )
 
-    Every attempt (allowed or blocked) is written to data["administrations"].
-    There is deliberately no override parameter (R-01).
-    """
-    at = to_datetime(at) if at is not None else datetime.now().astimezone()
-    block_reason = _check(data, order_id, scanned_patient_id, scanned_barcode,
-                          dose, route, at, batch_id)
-    result = "blocked" if block_reason else "administered"
+        block_reason = self._check(
+            data,
+            order_id,
+            scanned_patient_id,
+            scanned_barcode,
+            dose,
+            route,
+            at,
+            batch_id
+        )
 
-    record = {
-        "admin_id": str(uuid.uuid4()),
-        "order_id": order_id,
-        "batch_id": batch_id,
-        "scanned_patient_id": scanned_patient_id,
-        "scanned_barcode": scanned_barcode,
-        "result": result,
-        "block_reason": block_reason,
-        "at": at.isoformat(),
-    }
-    data.setdefault("administrations", []).append(record)
+        result = "blocked" if block_reason else "administered"
 
-    if block_reason:
-        return {"status_code": 409, "result": "blocked",
-                "block_reason": block_reason, "admin_id": record["admin_id"]}
+        record = {
+            "admin_id": str(uuid.uuid4()),
+            "order_id": order_id,
+            "batch_id": batch_id,
+            "scanned_patient_id": scanned_patient_id,
+            "scanned_barcode": scanned_barcode,
+            "result": result,
+            "block_reason": block_reason,
+            "at": at.isoformat()
+        }
 
-    order = find_order(data, order_id)
-    order["status"] = "completed"
+        data.setdefault("administrations", []).append(record)
 
-    return {"status_code": 200, "result": "administered", "admin_id": record["admin_id"]}
+        if block_reason:
+            return {
+                "status_code": 409,
+                "result": "blocked",
+                "block_reason": block_reason,
+                "admin_id": record["admin_id"]
+            }
+
+        order = self.find_order(data, order_id)
+        order["status"] = "completed"
+
+        return {
+            "status_code": 200,
+            "result": "administered",
+            "admin_id": record["admin_id"]
+        }
+
+def verify_and_administer(
+    data,
+    order_id,
+    scanned_patient_id,
+    scanned_barcode,
+    dose,
+    route,
+    at=None,
+    batch_id=None
+):
+    service = BedsideVerificationService()
+
+    return service.verify_and_administer(
+        data,
+        order_id,
+        scanned_patient_id,
+        scanned_barcode,
+        dose,
+        route,
+        at,
+        batch_id
+    )

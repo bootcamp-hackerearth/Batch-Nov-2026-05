@@ -1,15 +1,27 @@
-from storage import open_data, save_data
-from stock.batches import batches
-from stock.movements import movements
-from catalogue.master import list_products, create_product, update_product
-from stock.receipts import receive_stock
-from stock.batches import view_batches
-from dispense.fefo import dispense_medication
-from expiry.job import run_expiry_job, get_near_expiry_warnings
-from reports.reconciliation import reconciliation_report
-from bedside.verify import verify_and_administer
-from controlled.handover import shift_handover
-from controlled.ledger import get_ledger_balance, is_controlled
+
+from database_storage import (
+    load_all_data,
+    database_transaction,
+    save_product_data,
+    save_batch_data,
+    save_movement_data,
+    save_order_data,
+    save_administration_data,
+    save_ledger_data,
+    save_handover_data,
+    save_discrepancy_data,
+)
+
+from stock.batches import BatchManager
+from stock.movements import StockMovementManager
+from stock.receipts import StockReceiptService
+from catalogue.services import ProductCatalog
+from dispense.fefo import DispensingManager
+from bedside.verify import BedsideVerificationService
+from expiry.job import ExpiryManagementService
+from controlled.ledger import ControlledDrugLedger
+from controlled.handover import ControlledDrugHandoverService
+from reports.reconciliation import ReconciliationService
 
 
 def display_menu():
@@ -24,22 +36,94 @@ def display_menu():
     print("8. Exit")
 
 
-def main():
-    data = open_data(batches, movements)
+def save_all_data(data):
+    with database_transaction() as session:
 
-    fefo_data = {
+        for product in data["products"]:
+            save_product_data(
+                product,
+                data["barcode_mappings"],
+                session
+            )
+
+        for batch in data["batches"]:
+            save_batch_data(batch, session)
+
+        for order in data["orders"]:
+            save_order_data(order, session)
+
+        for movement in data["movements"]:
+            save_movement_data(movement, session)
+
+        for administration in data["administrations"]:
+            save_administration_data(administration, session)
+
+        for entry in data["ledger"]:
+            save_ledger_data(entry, session)
+
+        for handover in data["handovers"]:
+            save_handover_data(handover, session)
+
+        for discrepancy in data["discrepancies"]:
+            save_discrepancy_data(discrepancy, session)
+
+
+def main():
+
+    data = load_all_data()
+
+    for product in data["products"]:
+        product["barcodes"] = [
+            mapping["barcode"]
+            for mapping in data["barcode_mappings"]
+            if mapping["product_id"] == product["product_id"]
+        ]
+
+    product_catalog = ProductCatalog(data)
+
+    batch_manager = BatchManager(data["batches"])
+
+    movement_manager = StockMovementManager(
+        data["batches"],
+        data["movements"]
+    )
+
+    ledger_service = ControlledDrugLedger()
+
+    receipt_service = StockReceiptService(
+        batch_manager,
+        movement_manager,
+        ledger_service
+    )
+
+    dispensing_service = DispensingManager({
         "product": data["products"],
         "batch": data["batches"],
         "medication_order": data["orders"],
         "movement": data["movements"],
         "controlled_ledger": data["ledger"]
-    }
+    })
+
+    bedside_service = BedsideVerificationService()
+
+    expiry_service = ExpiryManagementService()
+
+    handover_service = ControlledDrugHandoverService(
+        ledger_service
+    )
+
+    reconciliation_service = ReconciliationService()
+
     while True:
+
         display_menu()
 
         choice = input("\nEnter your choice: ")
 
+        # 1. PRODUCT MANAGEMENT
+
         if choice == "1":
+
             print("\n===== PRODUCT MANAGEMENT =====")
             print("1. View Products")
             print("2. Add Product")
@@ -48,16 +132,33 @@ def main():
             action = input("Enter choice: ")
 
             if action == "1":
-                result = list_products(data)
+
+                result = product_catalog.list_products()
 
                 print("\nPRODUCT LIST")
                 print("-" * 115)
-                print(f"{'Product ID':<12}{'Name':<18}{'Form':<13}{'Strength':<12}{'Standard Unit':<15}{'Barcodes':<25}{'Controlled Schedule':<20}")
+
+                print(
+                    f"{'Product ID':<12}"
+                    f"{'Name':<18}"
+                    f"{'Form':<13}"
+                    f"{'Strength':<12}"
+                    f"{'Standard Unit':<15}"
+                    f"{'Barcodes':<25}"
+                    f"{'Controlled Schedule':<20}"
+                )
+
                 print("-" * 115)
 
                 for product in result["products"]:
-                    barcodes = ", ".join(product.get("barcodes", []))
-                    schedule = product.get("controlled_schedule") or "none"
+
+                    barcodes = ", ".join(
+                        product.get("barcodes", [])
+                    )
+
+                    schedule = (
+                        product.get("controlled_schedule") or "none"
+                    )
 
                     print(
                         f"{product['product_id']:<12}"
@@ -68,27 +169,51 @@ def main():
                         f"{barcodes:<25}"
                         f"{schedule:<20}"
                     )
-                print("-" * 75)
+
+                print("-" * 115)
 
             elif action == "2":
+
                 try:
+
                     product_id = input("Product ID: ")
                     name = input("Product Name: ")
-                    form = input("Form (tablet/injection/syrup/other): ")
+
+                    form = input(
+                        "Form (tablet/injection/syrup/other): "
+                    )
+
                     strength = input("Strength: ")
                     standard_unit = input("Standard Unit: ")
-                    controlled_schedule = input("Controlled Schedule (none/H/H1/X): ")
 
-                    barcode_input = input("Barcode(s), comma-separated: ")
-                    symbology = input("Barcode type (GTIN-14/GS1-128/local): ")
+                    controlled_schedule = input(
+                        "Controlled Schedule (none/H/H1/X): "
+                    )
 
-                    barcodes = [
-                        {"barcode": barcode.strip(), "symbology": symbology}
-                        for barcode in barcode_input.split(",")
-                    ]
+                    if controlled_schedule.strip().lower() == "none":
+                        controlled_schedule = None
 
-                    result = create_product(
-                        data,
+                    barcode_input = input(
+                        "Barcode(s), comma-separated: "
+                    )
+
+                    symbology = input(
+                        "Barcode type (GTIN-14/GS1-128/local): "
+                    )
+
+                    barcodes = []
+
+                    if barcode_input.strip():
+
+                        barcodes = [
+                            {
+                                "barcode": barcode.strip(),
+                                "symbology": symbology
+                            }
+                            for barcode in barcode_input.split(",")
+                        ]
+
+                    result = product_catalog.create_product(
                         product_id,
                         name,
                         form,
@@ -99,17 +224,32 @@ def main():
                     )
 
                     if result["status_code"] == 201:
+
+                        save_all_data(data)
                         print("Product added successfully.")
+
                     else:
-                        print("Product addition failed:", result["error"])
+
+                        print(
+                            "Product addition failed:",
+                            result["error"]
+                        )
 
                 except (ValueError, KeyError) as error:
+
                     print("Product addition failed:", error)
 
+                except Exception as error:
+
+                    print("Database save failed:", error)
 
             elif action == "3":
+
                 try:
-                    product_id = input("Enter Product ID to update: ")
+
+                    product_id = input(
+                        "Enter Product ID to update: "
+                    )
 
                     print("\nFields to update:")
                     print("1. Name")
@@ -129,30 +269,60 @@ def main():
                     }
 
                     if field_choice not in fields:
+
                         print("Invalid field choice.")
+
                     else:
+
                         field = fields[field_choice]
+
                         value = input("Enter new value: ")
 
-                        if field == "controlled_schedule" and value.strip().lower() == "none":
+                        if (
+                            field == "controlled_schedule"
+                            and value.strip().lower() == "none"
+                        ):
                             value = None
 
-                        result = update_product(
-                            data, product_id, **{field: value}
+                        result = product_catalog.update_product(
+                            product_id,
+                            **{field: value}
                         )
 
                         if result["status_code"] == 200:
+
+                            with database_transaction() as session:
+                                save_product_data(
+                                    result["product"],
+                                    data["barcode_mappings"],
+                                    session
+                                )
+
                             print("Product updated successfully.")
+
                         else:
-                            print("Product update failed:", result["error"])
+
+                            print(
+                                "Product update failed:",
+                                result["error"]
+                            )
 
                 except (ValueError, KeyError) as error:
+
                     print("Product update failed:", error)
 
+                except Exception as error:
+
+                    print("Database save failed:", error)
+
             else:
+
                 print("Invalid choice.")
-                    
+
+        # 2. BATCH AND STOCK MANAGEMENT
+
         elif choice == "2":
+
             print("\n===== BATCH AND STOCK MANAGEMENT =====")
             print("1. View Batches")
             print("2. Receive Stock")
@@ -160,8 +330,10 @@ def main():
             action = input("Enter choice: ")
 
             if action == "1":
+
                 print("\nBATCH AND STOCK DETAILS")
                 print("-" * 85)
+
                 print(
                     f"{'Batch ID':<10}"
                     f"{'Product ID':<12}"
@@ -171,9 +343,11 @@ def main():
                     f"{'Location':<12}"
                     f"{'Status':<12}"
                 )
+
                 print("-" * 85)
 
-                for batch in view_batches():
+                for batch in batch_manager.view_batches():
+
                     print(
                         f"{batch['batch_id']:<10}"
                         f"{batch['product_id']:<12}"
@@ -187,207 +361,421 @@ def main():
                 print("-" * 85)
 
             elif action == "2":
+
                 try:
+
                     product_id = input("Product ID: ")
                     lot_number = input("Lot Number: ")
-                    expiry_date = input("Expiry Date (YYYY-MM-DD): ")
+
+                    expiry_date = input(
+                        "Expiry Date (YYYY-MM-DD): "
+                    )
+
                     quantity = int(input("Quantity: "))
                     location = input("Location: ")
 
-                    receive_stock(
-                    data, product_id, lot_number, expiry_date,
-                    quantity, location
-                )
+                    batch_count = len(data["batches"])
+                    movement_count = len(data["movements"])
+                    ledger_count = len(data["ledger"])
+
+                    receipt_service.receive_stock(
+                        data,
+                        product_id,
+                        lot_number,
+                        expiry_date,
+                        quantity,
+                        location
+                    )
+
+                    new_batches = data["batches"][batch_count:]
+                    new_movements = data["movements"][movement_count:]
+                    new_ledger_entries = data["ledger"][ledger_count:]
+
+                    with database_transaction() as session:
+
+                        for batch in new_batches:
+                            save_batch_data(batch, session)
+
+                        for movement in new_movements:
+                            save_movement_data(movement, session)
+
+                        for entry in new_ledger_entries:
+                            save_ledger_data(entry, session)
+
                     print("Stock received successfully.")
 
                 except (ValueError, KeyError) as error:
+
                     print("Stock receipt failed:", error)
 
+                except Exception as error:
+
+                    print("Stock receipt or database save failed:", error)
+
+            else:
+
+                print("Invalid choice.")
+
+        # 3. DISPENSE MEDICATION
+
         elif choice == "3":
+
             try:
+
                 order_id = input("Enter Order ID: ")
-                quantity = input("Enter quantity to dispense: ")
+
+                quantity = input(
+                    "Enter quantity to dispense: "
+                )
+
                 actor_id = input("Enter staff ID: ")
 
-                result = dispense_medication(
-                    fefo_data, order_id, quantity, actor_id
+                result = dispensing_service.dispense_medication(
+                    order_id,
+                    quantity,
+                    actor_id
                 )
+
+                save_all_data(data)
+
                 print("\nDispensing completed successfully.")
                 print("Stock has been updated.")
 
+                print("Movement records:")
+
+                for movement in result:
+                    print(movement)
+
             except (ValueError, KeyError) as error:
+
                 print("Dispensing failed:", error)
 
+            except Exception as error:
+
+                print("Dispensing or database save failed:", error)
+
+        # 4. BEDSIDE VERIFICATION
+
         elif choice == "4":
+
             try:
+
                 order_id = input("Order ID: ")
-                patient_id = input("Patient wristband ID: ")
+
+                patient_id = input(
+                    "Patient wristband ID: "
+                )
+
                 barcode = input("Product barcode: ")
                 dose = input("Dose: ")
                 route = input("Route: ")
 
-                result = verify_and_administer(
-                    data, order_id, patient_id, barcode, dose, route
+                result = bedside_service.verify_and_administer(
+                    data,
+                    order_id,
+                    patient_id,
+                    barcode,
+                    dose,
+                    route
                 )
 
+                save_all_data(data)
+
                 if result["status_code"] == 200:
+
                     print("Administration successful.")
+
                 else:
-                    print("Administration blocked:",
-                          result["block_reason"])
+
+                    print(
+                        "Administration blocked:",
+                        result["block_reason"]
+                    )
 
             except (ValueError, KeyError) as error:
+
                 print("Verification failed:", error)
 
+            except Exception as error:
+
+                print("Verification or database save failed:", error)
+
+        # 5. EXPIRY MANAGEMENT
+
         elif choice == "5":
-            run_expiry_job(data)
 
-            warnings = get_near_expiry_warnings(data)
+            try:
 
-            print("\nNEAR EXPIRY WARNINGS")
-            for warning in warnings:
-                print(warning)
+                result = expiry_service.run_expiry_job(data)
+
+                save_all_data(data)
+
+                print("\nEXPIRY JOB SUMMARY")
+
+                print("Status:", result["result"])
+                print("Run date:", result["run_date"])
+
+                print("Quarantined batches:")
+                print(result["quarantined"])
+
+                print("Near-expiry batches:")
+                print(result["near_expiry"])
+
+                warnings = expiry_service.get_near_expiry_warnings(
+                    data
+                )
+
+                print("\nNEAR EXPIRY WARNINGS")
+
+                if warnings:
+
+                    for warning in warnings:
+                        print(warning)
+
+                else:
+
+                    print("No near-expiry batches found.")
+
+            except (ValueError, KeyError) as error:
+
+                print("Expiry management failed:", error)
+
+            except Exception as error:
+
+                print("Expiry management or database save failed:", error)
+
+        # 6. CONTROLLED SUBSTANCE LEDGER AND HANDOVER
 
         elif choice == "6":
-            print("\n===== CONTROLLED SUBSTANCE LEDGER AND HANDOVER =====")
+
+            print(
+                "\n===== CONTROLLED SUBSTANCE "
+                "LEDGER AND HANDOVER ====="
+            )
+
             print("1. View Controlled Ledger")
             print("2. Shift Handover")
 
             action = input("Enter choice: ")
 
             if action == "1":
+
                 if not data["ledger"]:
-                    print("No controlled ledger entries available.")
+
+                    print(
+                        "No controlled ledger entries available."
+                    )
+
                 else:
+
                     print("\nCONTROLLED SUBSTANCE LEDGER")
+
                     for entry in data["ledger"]:
+
                         print(
                             "Product:", entry["product_id"],
                             "| Location:", entry["location"],
                             "| Movement:", entry["movement_id"],
                             "| Quantity:", entry.get("quantity", "N/A"),
-                            "| Running Balance:", entry["running_balance"],
+                            "| Running Balance:",
+                            entry["running_balance"],
                             "| Date:", entry["at"]
                         )
 
             elif action == "2":
-                location = input("Enter location: ")
 
-                product_ids = set()
+                try:
 
-                for batch in data["batches"]:
-                    if batch["location"] == location:
-                        product = next(
-                            (p for p in data["products"]
-                             if p["product_id"] == batch["product_id"]),
-                            None
+                    location = input("Enter location: ")
+
+                    product_ids = set()
+
+                    for batch in data["batches"]:
+
+                        if batch["location"] == location:
+
+                            product = ledger_service.find_product(
+                                data,
+                                batch["product_id"]
+                            )
+
+                            if ledger_service.is_controlled(product):
+
+                                product_ids.add(
+                                    product["product_id"]
+                                )
+
+                    if not product_ids:
+
+                        print(
+                            "No controlled products found at this location."
                         )
 
-                        if is_controlled(product):
-                            product_ids.add(product["product_id"])
-
-                if not product_ids:
-                    print("No controlled products found at this location.")
-                else:
-                    counts = []
-
-                    for product_id in sorted(product_ids):
-                        counted = int(input(
-                            "Physical count for " + product_id + ": "
-                        ))
-
-                        counts.append({
-                            "product_id": product_id,
-                            "counted": counted
-                        })
-
-                    staff_1 = input("First staff ID: ")
-                    staff_2 = input("Second staff ID: ")
-
-                    result = shift_handover(
-                        data, location, counts, staff_1, staff_2
-                    )
-
-                    if result["status_code"] == 200:
-                        print("Shift handover recorded.")
-
-                        if result["discrepancies"]:
-                            print("Discrepancies found:")
-                            for case in result["discrepancies"]:
-                                print(case)
-                        else:
-                            print("No discrepancies found.")
                     else:
-                        print("Handover failed:", result["error"])
+
+                        counts = []
+
+                        for product_id in sorted(product_ids):
+
+                            counted = int(
+                                input(
+                                    "Physical count for "
+                                    + product_id + ": "
+                                )
+                            )
+
+                            counts.append({
+                                "product_id": product_id,
+                                "counted": counted
+                            })
+
+                        staff_1 = input("First staff ID: ")
+                        staff_2 = input("Second staff ID: ")
+
+                        result = handover_service.shift_handover(
+                            data,
+                            location,
+                            counts,
+                            staff_1,
+                            staff_2
+                        )
+
+                        if result["status_code"] == 200:
+
+                            save_all_data(data)
+
+                            print("Shift handover recorded.")
+
+                            if result["discrepancies"]:
+
+                                print("Discrepancies found:")
+
+                                for case in result["discrepancies"]:
+                                    print(case)
+
+                            else:
+
+                                print("No discrepancies found.")
+
+                        else:
+
+                            print(
+                                "Handover failed:",
+                                result["error"]
+                            )
+
+                except (ValueError, KeyError) as error:
+
+                    print("Handover failed:", error)
+
+                except Exception as error:
+
+                    print("Handover or database save failed:", error)
 
             else:
+
                 print("Invalid choice.")
 
+        # 7. STOCK RECONCILIATION
+
         elif choice == "7":
-            ledger_data = []
-            latest_balances = {}
 
-            for entry in data["ledger"]:
-                key = (entry["product_id"], entry["location"])
-                latest_balances[key] = entry["running_balance"]
+            try:
 
-            for key, balance in latest_balances.items():
-                product_id, location = key
+                ledger_data = []
+                latest_balances = {}
 
-                product = next(
-                    (p for p in data["products"]
-                        if p["product_id"] == product_id),
-                    None
-                )
+                for entry in data["ledger"]:
 
-                controlled = (
-                    product is not None
-                    and str(product.get("controlled_schedule", "none")).lower()
-                    != "none"
-                )
+                    key = (
+                        entry["product_id"],
+                        entry["location"]
+                    )
 
-                ledger_data.append({
-                    "product_id": product_id,
-                    "location": location,
-                    "ledger": balance,
-                    "is_controlled": controlled
-                })
+                    latest_balances[key] = entry["running_balance"]
 
-            if not ledger_data:
-                print("No ledger records available for reconciliation.")
-            else:
-                physical_counts = []
+                for key, balance in latest_balances.items():
 
-                for item in ledger_data:
-                    count = int(input(
-                        "Physical count for "
-                        + item["product_id"] + " at "
-                        + item["location"] + ": "
-                    ))
+                    product_id, location = key
 
-                    physical_counts.append({
-                        "product_id": item["product_id"],
-                        "location": item["location"],
-                        "counted": count
+                    product = ledger_service.find_product(
+                        data,
+                        product_id
+                    )
+
+                    controlled = ledger_service.is_controlled(product)
+
+                    ledger_data.append({
+                        "product_id": product_id,
+                        "location": location,
+                        "ledger": balance,
+                        "is_controlled": controlled
                     })
 
-                report, discrepancies = reconciliation_report(
-                    ledger_data, physical_counts
-                )
+                if not ledger_data:
 
-                print("\nRECONCILIATION REPORT")
-                for item in report:
-                    print(item)
+                    print(
+                        "No ledger records available for reconciliation."
+                    )
 
-                data["discrepancies"].extend(discrepancies)
-                print("Discrepancies:", discrepancies)
+                else:
+
+                    physical_counts = []
+
+                    for item in ledger_data:
+
+                        count = int(
+                            input(
+                                "Physical count for "
+                                + item["product_id"]
+                                + " at "
+                                + item["location"]
+                                + ": "
+                            )
+                        )
+
+                        physical_counts.append({
+                            "product_id": item["product_id"],
+                            "location": item["location"],
+                            "counted": count
+                        })
+
+                    report, discrepancies = (
+                        reconciliation_service.reconciliation_report(
+                            ledger_data,
+                            physical_counts
+                        )
+                    )
+
+                    print("\nRECONCILIATION REPORT")
+
+                    for item in report:
+                        print(item)
+
+                    data["discrepancies"].extend(discrepancies)
+
+                    save_all_data(data)
+
+                    print("\nDiscrepancies:")
+                    print(discrepancies)
+
+            except (ValueError, KeyError) as error:
+
+                print("Reconciliation failed:", error)
+
+            except Exception as error:
+
+                print("Reconciliation or database save failed:", error)
+
+        # 8. EXIT
 
         elif choice == "8":
+
             print("Exiting application...")
-            save_data(data)
             break
 
         else:
+
             print("Invalid choice. Please try again.")
 
 
