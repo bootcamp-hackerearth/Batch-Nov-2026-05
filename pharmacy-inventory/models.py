@@ -156,3 +156,21 @@ class DiscrepancyCase(db.Model):
     )
 
     product = db.relationship("Product", back_populates="discrepancies")
+
+
+class ControlledHandover(db.Model):
+    __tablename__ = "controlled_handover"
+
+    handover_id = db.Column(db.String(36), primary_key=True)
+    product_id = db.Column(
+        db.String(20), db.ForeignKey("product.product_id"), nullable=False
+    )
+    location = db.Column(db.String(50), nullable=False)
+    staff_1 = db.Column(db.String(50), nullable=False)
+    staff_2 = db.Column(db.String(50), nullable=False)
+    expected = db.Column(db.Numeric(12, 2), nullable=False)
+    counted = db.Column(db.Numeric(12, 2), nullable=False)
+    variance = db.Column(db.Numeric(12, 2), nullable=False)
+    at = db.Column(
+        db.TIMESTAMP, nullable=False, server_default=db.func.current_timestamp()
+    )

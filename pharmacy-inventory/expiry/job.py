@@ -124,3 +124,51 @@ def get_near_expiry_warnings(data, today=None, near_expiry_days=NEAR_EXPIRY_DAYS
         if 0 < days_remaining <= near_expiry_days:
             warnings.append(_build_warning(batch, days_remaining))
     return warnings
+
+
+def run_database_expiry_job(today=None, near_expiry_days=NEAR_EXPIRY_DAYS):
+    """Run the existing expiry rules against batches stored in MySQL."""
+    from extensions import db
+    from models import Batch
+
+    try:
+        active_batches = Batch.query.filter(
+            Batch.status.in_(ACTIVE_BATCH_STATUSES)
+        ).all()
+
+        data = {
+            "batches": [
+                {
+                    "batch_id": batch.batch_id,
+                    "product_id": batch.product_id,
+                    "expiry_date": batch.expiry_date,
+                    "status": batch.status,
+                }
+                for batch in active_batches
+            ]
+        }
+
+        result = run_expiry_job(
+            data,
+            today=today,
+            near_expiry_days=near_expiry_days,
+        )
+
+        if result["status_code"] != 200:
+            return result
+
+        updated_statuses = {
+            batch["batch_id"]: batch["status"]
+            for batch in data["batches"]
+        }
+
+        for batch in active_batches:
+            batch.status = updated_statuses[batch.batch_id]
+
+        db.session.commit()
+        return result
+
+    except Exception:
+        db.session.rollback()
+        raise
+

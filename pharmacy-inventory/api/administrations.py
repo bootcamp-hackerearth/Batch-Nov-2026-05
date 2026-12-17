@@ -56,26 +56,31 @@ def verify_administration():
     now = datetime.now(TIMEZONE).replace(tzinfo=None)
 
     def block(reason, batch_id=None):
-        record = Administration(
-            admin_id=admin_id,
-            order_id=order_id,
-            batch_id=batch_id,
-            scanned_patient_id=patient_id,
-            scanned_barcode=barcode,
-            result="blocked",
-            block_reason=reason,
-        )
+        try:
+            record = Administration(
+                admin_id=admin_id,
+                order_id=order_id,
+                batch_id=batch_id,
+                scanned_patient_id=patient_id,
+                scanned_barcode=barcode,
+                result="blocked",
+                block_reason=reason,
+            )
 
-        db.session.add(record)
+            db.session.add(record)
+            db.session.commit()
 
-        db.session.flush()
+            return jsonify({
+                "admin_id": admin_id,
+                "result": "blocked",
+                "block_reason": reason,
+            }), 409
 
-        db.session.commit()
-        return jsonify({
-            "admin_id": admin_id,
-            "result": "blocked",
-            "block_reason": reason,
-        }), 409
+        except Exception:
+            db.session.rollback()
+            return jsonify({
+                "error": "Unable to record blocked administration"
+            }), 500
 
     if order.status != "active":
         return block("order not active")
@@ -201,9 +206,8 @@ def verify_administration():
             "movement_id": movement.movement_id,
         }), 200
 
-    except Exception as error:
+    except Exception:
         db.session.rollback()
-        print("ADMINISTRATION ERROR:", repr(error))
         return jsonify({"error": "Administration could not be recorded"}), 500
 
 

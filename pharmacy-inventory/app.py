@@ -42,4 +42,12 @@ def create_app(config_class=DevelopmentConfig):
         db.session.rollback()
         return jsonify({"error": "Internal server error"}), 500
 
+    @app.errorhandler(Exception)
+    def handle_exception(error):
+        db.session.rollback()
+        return jsonify({"error": "An unexpected error occurred"}), 500
+
+    from expiry.commands import register_expiry_commands
+    register_expiry_commands(app)
+
     return app

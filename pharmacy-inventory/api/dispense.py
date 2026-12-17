@@ -38,17 +38,21 @@ def dispense_medication_api():
     if not quantity.is_finite() or quantity <= 0:
         return jsonify({"error": "Quantity must be positive"}), 422
 
-    order = db.session.get(MedicationOrder, order_id.strip())
-
-    if order is None:
-        return jsonify({"error": "Medication order not found"}), 404
-
-    if order.status != "active":
-        return jsonify({"error": "Medication order is not active"}), 409
-
     try:
-        today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+        order = db.session.get(MedicationOrder, order_id.strip())
 
+        if order is None:
+            return jsonify({"error": "Medication order not found"}), 404
+
+        if order.status != "active":
+            return jsonify({"error": "Medication order is not active"}), 409
+
+        product = db.session.get(Product, order.product_id)
+
+        if product is None:
+            return jsonify({"error": "Product not found"}), 404
+
+        today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
         batches = db.session.query(Batch).filter(
             Batch.product_id == order.product_id,
             Batch.status.in_(["available", "near_expiry"]),
@@ -68,7 +72,6 @@ def dispense_medication_api():
             db.session.rollback()
             return jsonify({"error": "Not enough available stock"}), 409
 
-        product = db.session.get(Product, order.product_id)
         schedule = (product.controlled_schedule or "").strip().lower()
         is_controlled = schedule not in ("", "none")
 

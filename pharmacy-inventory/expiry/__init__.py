@@ -1,3 +1,4 @@
+
 """F-05: Expiry job package."""
 
 from expiry.job import (
@@ -8,6 +9,7 @@ from expiry.job import (
     current_local_date,
     get_near_expiry_warnings,
     run_expiry_job,
+    run_database_expiry_job,
     to_date,
 )
 
@@ -19,5 +21,6 @@ __all__ = [
     "current_local_date",
     "get_near_expiry_warnings",
     "run_expiry_job",
+    "run_database_expiry_job",
     "to_date",
 ]

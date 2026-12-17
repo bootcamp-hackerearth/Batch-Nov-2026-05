@@ -45,6 +45,7 @@ CREATE TABLE medication_order (
 
 CREATE TABLE movement (
     movement_id VARCHAR(36) PRIMARY KEY,
+    reason VARCHAR(255),
     batch_id VARCHAR(36) NOT NULL,
     type VARCHAR(20) NOT NULL,
     quantity DECIMAL(12,2) NOT NULL,
@@ -54,13 +55,13 @@ CREATE TABLE movement (
     FOREIGN KEY (batch_id) REFERENCES batch(batch_id),
     FOREIGN KEY (order_id) REFERENCES medication_order(order_id),
     CHECK (type IN ('receive', 'issue', 'dispense', 'administer', 'return', 'waste', 'adjust')),
-    CHECK (quantity <> 0)
+    CHECK (quantity <> 0 OR type = 'administer')
 );
 
 CREATE TABLE administration (
     admin_id VARCHAR(36) PRIMARY KEY,
     order_id VARCHAR(30) NOT NULL,
-    batch_id VARCHAR(36) NOT NULL,
+    batch_id VARCHAR(36),
     scanned_patient_id VARCHAR(30) NOT NULL,
     scanned_barcode VARCHAR(100) NOT NULL,
     result VARCHAR(20) NOT NULL,
@@ -91,4 +92,17 @@ CREATE TABLE discrepancy_case (
     opened_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (product_id) REFERENCES product(product_id),
     CHECK (status IN ('open', 'closed'))
+);
+
+CREATE TABLE controlled_handover (
+    handover_id VARCHAR(36) PRIMARY KEY,
+    product_id VARCHAR(20) NOT NULL,
+    location VARCHAR(50) NOT NULL,
+    staff_1 VARCHAR(50) NOT NULL,
+    staff_2 VARCHAR(50) NOT NULL,
+    expected DECIMAL(12,2) NOT NULL,
+    counted DECIMAL(12,2) NOT NULL,
+    variance DECIMAL(12,2) NOT NULL,
+    `at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (product_id) REFERENCES product(product_id)
 );

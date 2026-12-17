@@ -1,7 +1,7 @@
 
 import os
 from dotenv import load_dotenv
-
+from sqlalchemy.engine import make_url
 load_dotenv()
 
 
@@ -17,6 +17,9 @@ class DevelopmentConfig(Config):
 
 class TestingConfig(Config):
     TESTING = True
+    SQLALCHEMY_DATABASE_URI = make_url(
+        os.getenv("DATABASE_URL")
+    ).set(database="pharmacy_inventory_test")
 
 
 class ProductionConfig(Config):
