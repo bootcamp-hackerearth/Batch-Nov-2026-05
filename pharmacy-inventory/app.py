@@ -21,6 +21,7 @@ def create_app(config_class=DevelopmentConfig):
     from api.controlled import controlled_bp
     from api.reports import reports_bp
     from api.batches import batches_bp
+    from api.products import products_bp
 
     app.register_blueprint(receipts_bp, url_prefix="/api/v1")
     app.register_blueprint(dispense_bp, url_prefix="/api/v1")
@@ -28,6 +29,7 @@ def create_app(config_class=DevelopmentConfig):
     app.register_blueprint(controlled_bp, url_prefix="/api/v1")
     app.register_blueprint(reports_bp, url_prefix="/api/v1")
     app.register_blueprint(batches_bp, url_prefix="/api/v1")
+    app.register_blueprint(products_bp, url_prefix="/api/v1")
 
     @app.route("/")
     def home():
