@@ -205,26 +205,26 @@ def update_product(product_id):
                 "error": "Each barcode must be an object containing barcode and symbology fields"
                 }), 400
 
-        barcode = item.get("barcode")
-        symbology = item.get("symbology")
+            barcode = item.get("barcode")
+            symbology = item.get("symbology")
 
-        if not barcode:
-            return jsonify({"error": "Barcode value is required"}), 400
+            if not barcode:
+                return jsonify({"error": "Barcode value is required"}), 400
 
-        if not symbology:
-            return jsonify({"error": "Barcode symbology is required"}), 400
+            if not symbology:
+                return jsonify({"error": "Barcode symbology is required"}), 400
 
-        if symbology not in VALID_SYMBOLOGIES:
-            return jsonify({"error": "Invalid barcode symbology"}), 400
+            if symbology not in VALID_SYMBOLOGIES:
+                return jsonify({"error": "Invalid barcode symbology"}), 400
 
-        if barcode in seen:
-            return jsonify({"error": "Duplicate barcode"}), 400
+            if barcode in seen:
+                return jsonify({"error": "Duplicate barcode"}), 400
 
-        seen.add(barcode)
+            seen.add(barcode)
 
-        existing = db.session.get(ProductBarcode, barcode)
-        if existing and existing.product_id != product_id:
-            return jsonify({"error": "Barcode already exists"}), 409
+            existing = db.session.get(ProductBarcode, barcode)
+            if existing and existing.product_id != product_id:
+                return jsonify({"error": "Barcode already exists"}), 409
 
     try:
         for field in allowed - {"barcodes"}:
