@@ -6,7 +6,7 @@ This project implements the **Medication Dispensing & Inventory** workflow under
 
 Patient safety is the overriding requirement. Stock is tracked by batch and expiry, dispensing follows First-Expiry-First-Out (FEFO), bedside administration verifies patient and medication details, stock movements are append-only, and controlled substances are monitored through a ledger, shift handovers and reconciliation.
 
-The project includes a Python CLI application (Sprint 1) and a Flask REST API with MySQL database integration (Sprint 2).
+The project integrates the pharmacy inventory business workflows with a Flask REST API and MySQL database. The implementation retains the relevant Sprint 1 business logic and extends it with Sprint 2 database-backed functionality.
 
 ## Features (F-01 to F-07)
 
@@ -99,6 +99,9 @@ Base URL: `http://127.0.0.1:5000/api/v1`
 | POST | `/batches/<batch_id>/quarantine` | Quarantine a batch |
 | POST | `/controlled/handover` | Record controlled substance handover |
 | GET | `/reports/reconciliation` | Retrieve stock reconciliation report |
+| GET | `/batches` | Retrieve batches |
+| POST | `/products/<product_id>/barcodes` | Add a barcode to a product |
+| GET | `/products/barcodes/<barcode>` | Look up a product by barcode |
 
 The API uses JSON request and response bodies, appropriate HTTP status codes and JSON error responses.
 
@@ -108,38 +111,27 @@ The API uses JSON request and response bodies, appropriate HTTP status codes and
 pharmacy-inventory/
 │
 ├── api/
-│   ├── products.py
-│   ├── receipts.py
-│   ├── dispense.py
-│   ├── administrations.py
-│   ├── batches.py
-│   ├── controlled.py
-│   └── reports.py
-│
-├── config/
-│   └── __init__.py
-│
-├── migrations/
-│
-├── catalogue/
-├── stock/
-├── dispense/
 ├── bedside/
-├── expiry/
+├── catalogue/
+├── config/
 ├── controlled/
+├── dispense/
+├── expiry/
+├── migrations/
 ├── reports/
-│
 ├── sql/
+├── stock/
 ├── tests/
 │
 ├── app.py
 ├── extensions.py
 ├── models.py
-├── main.py
 ├── storage.py
 ├── seed_db.py
 ├── sample_data.json
+├── data.json
 ├── .env
+├── .gitignore
 └── README.md
 ```
 
