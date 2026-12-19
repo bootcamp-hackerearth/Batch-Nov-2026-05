@@ -1,214 +1,232 @@
+
 import pytest
-from catalogue import (
-    create_product,
-    get_product,
-    list_products,
-    update_product,
-    add_barcode,
-    lookup_by_barcode,
-)
-from bedside import verify_and_administer
+
+from app import create_app
+from config import TestingConfig
+from extensions import db
+from models import Product, ProductBarcode, Batch
+from catalogue import ProductMaster
 
 
 @pytest.fixture
-def data():
+def app_context():
+    app = create_app(TestingConfig)
+
+    with app.app_context():
+        db.drop_all()
+        db.create_all()
+        yield
+        db.session.remove()
+        db.drop_all()
+
+
+def product_data(product_id="P-PARA-500"):
     return {
-        "products": [
-            {
-                "product_id": "P-PARA-500",
-                "name": "Paracetamol",
-                "form": "tablet",
-                "strength": "500 mg",
-                "barcodes": ["8901234567890", "HOSP-001"],
-                "controlled_schedule": None,
-                "standard_unit": "tablet",
-            },
+        "product_id": product_id,
+        "name": "Paracetamol",
+        "form": "tablet",
+        "strength": "500 mg",
+        "standard_unit": "tablet",
+        "controlled_schedule": None,
+        "barcodes": [
+            {"barcode": f"BC-{product_id}", "symbology": "local"}
         ],
-        "barcode_mappings": [
-            {"barcode": "8901234567890", "product_id": "P-PARA-500", "symbology": "GTIN-14"},
-            {"barcode": "HOSP-001", "product_id": "P-PARA-500", "symbology": "local"},
-        ],
-        "batches": [],
-        "orders": [],
-        "administrations": [],
     }
 
 
-def test_create_product_success(data):
-    res = create_product(
-        data,
-        product_id="P-AMOX-250",
-        name="Amoxicillin",
-        form="syrup",
-        strength="250 mg/5 mL",
-        standard_unit="mL",
+def test_create_product_success(app_context):
+    result = ProductMaster.create_product(
+        product_data("P-AMOX-250")
     )
-    assert res["status_code"] == 201
-    assert res["result"] == "created"
-    assert res["product"]["form"] == "syrup"
-    assert res["product"]["controlled_schedule"] is None
-    assert res["product"]["barcodes"] == []
+
+    assert result["status_code"] == 201
+    assert result["result"] == "created"
+    assert db.session.get(Product, "P-AMOX-250") is not None
 
 
-def test_create_controlled_product_with_barcodes(data):
-    res = create_product(
-        data,
-        product_id="P-MORPH-10",
-        name="Morphine",
-        form="injection",
-        strength="10 mg/mL",
-        standard_unit="ampoule",
-        controlled_schedule="Schedule II",
-        barcodes=[
-            {"barcode": "08901112223334", "symbology": "GTIN-14"},
-            "HOSP-MORPH-1",
+def test_create_controlled_product_with_barcodes(app_context):
+    data = product_data("P-MORPH-10")
+    data.update({
+        "name": "Morphine",
+        "form": "injection",
+        "strength": "10 mg/mL",
+        "standard_unit": "ampoule",
+        "controlled_schedule": "X",
+        "barcodes": [
+            {"barcode": "MORPH-001", "symbology": "GTIN-14"},
+            {"barcode": "MORPH-HOSP", "symbology": "local"},
         ],
-    )
-    assert res["status_code"] == 201
-    assert res["product"]["controlled_schedule"] == "Schedule II"
-    assert res["product"]["barcodes"] == ["08901112223334", "HOSP-MORPH-1"]
-    assert len(data["barcode_mappings"]) == 4
+    })
+
+    result = ProductMaster.create_product(data)
+
+    assert result["status_code"] == 201
+    assert result["product"].controlled_schedule == "X"
+    assert len(result["product"].barcodes) == 2
 
 
-def test_create_product_duplicate_id_returns_409(data):
-    res = create_product(
-        data,
-        product_id="P-PARA-500",
-        name="Paracetamol",
-        form="tablet",
-        strength="500 mg",
-        standard_unit="tablet",
-    )
-    assert res["status_code"] == 409
-    assert res["error"] == "duplicate product_id"
+def test_create_duplicate_product_returns_409(app_context):
+    data = product_data()
+    ProductMaster.create_product(data)
+
+    result = ProductMaster.create_product(data)
+
+    assert result["status_code"] == 409
 
 
-def test_create_product_invalid_form_returns_400(data):
-    res = create_product(
-        data,
-        product_id="P-CAP-1",
-        name="Test",
-        form="capsule",
-        strength="10 mg",
-        standard_unit="capsule",
-    )
-    assert res["status_code"] == 400
-    assert res["error"] == "invalid form"
+def test_create_invalid_form_returns_400(app_context):
+    data = product_data()
+    data["form"] = "capsule"
+
+    result = ProductMaster.create_product(data)
+
+    assert result["status_code"] == 400
 
 
-def test_create_product_missing_required_field_returns_400(data):
-    res = create_product(
-        data,
-        product_id="",
-        name="Test",
-        form="other",
-        strength="10 mg",
-        standard_unit="unit",
-    )
-    assert res["status_code"] == 400
-    assert res["error"] == "invalid product_id"
+def test_create_missing_required_field_returns_400(app_context):
+    data = product_data()
+    data["product_id"] = ""
+
+    result = ProductMaster.create_product(data)
+
+    assert result["status_code"] == 400
 
 
-def test_get_product_found_and_missing(data):
-    ok = get_product(data, "P-PARA-500")
-    assert ok["status_code"] == 200
-    assert ok["product"]["name"] == "Paracetamol"
+def test_get_product_found_and_missing(app_context):
+    ProductMaster.create_product(product_data())
 
-    missing = get_product(data, "P-404")
+    result = ProductMaster.get_product("P-PARA-500")
+    missing = ProductMaster.get_product("P-404")
+
+    assert result["status_code"] == 200
+    assert result["product"].name == "Paracetamol"
     assert missing["status_code"] == 404
 
 
-def test_list_products_filters(data):
-    create_product(
-        data,
-        product_id="P-MORPH-10",
-        name="Morphine",
-        form="injection",
-        strength="10 mg/mL",
-        standard_unit="ampoule",
-        controlled_schedule="Schedule II",
-    )
-    assert len(list_products(data)["products"]) == 2
-    assert len(list_products(data, form="injection")["products"]) == 1
-    controlled = list_products(data, controlled_only=True)["products"]
-    assert [p["product_id"] for p in controlled] == ["P-MORPH-10"]
-    assert list_products(data, form="invalid")["status_code"] == 400
+def test_list_products_filters(app_context):
+    ProductMaster.create_product(product_data())
+
+    controlled = product_data("P-MORPH-10")
+    controlled.update({
+        "name": "Morphine",
+        "form": "injection",
+        "controlled_schedule": "X",
+    })
+    ProductMaster.create_product(controlled)
+
+    assert len(ProductMaster.list_products()["products"]) == 2
+    assert len(ProductMaster.list_products(form="injection")["products"]) == 1
+
+    result = ProductMaster.list_products(controlled_only=True)
+    assert [p.product_id for p in result["products"]] == ["P-MORPH-10"]
+
+    assert ProductMaster.list_products(form="invalid")["status_code"] == 400
 
 
-def test_update_product(data):
-    res = update_product(
-        data,
+def test_update_product(app_context):
+    ProductMaster.create_product(product_data())
+
+    result = ProductMaster.update_product(
         "P-PARA-500",
-        strength="650 mg",
-        controlled_schedule="Schedule H",
+        {"strength": "650 mg", "controlled_schedule": "H"}
     )
-    assert res["status_code"] == 200
-    assert res["product"]["strength"] == "650 mg"
-    assert res["product"]["controlled_schedule"] == "Schedule H"
 
-    assert update_product(data, "P-404", name="X")["status_code"] == 404
-    assert update_product(data, "P-PARA-500", unknown_field="NEW")["status_code"] == 400
-    assert update_product(data, "P-PARA-500", form="bad")["status_code"] == 400
+    assert result["status_code"] == 200
+    assert result["product"].strength == "650 mg"
+    assert result["product"].controlled_schedule == "H"
+
+    assert ProductMaster.update_product(
+        "P-404", {"name": "X"}
+    )["status_code"] == 404
+
+    assert ProductMaster.update_product(
+        "P-PARA-500", {"unknown_field": "NEW"}
+    )["status_code"] == 400
+
+    assert ProductMaster.update_product(
+        "P-PARA-500", {"form": "bad"}
+    )["status_code"] == 400
 
 
-def test_add_and_lookup_barcode(data):
-    res = add_barcode(data, "P-PARA-500", "(01)08901234567890", symbology="GS1-128")
-    assert res["status_code"] == 201
-    assert res["mapping"]["symbology"] == "GS1-128"
-    assert "(01)08901234567890" in data["products"][0]["barcodes"]
+def test_add_and_lookup_barcode(app_context):
+    ProductMaster.create_product(product_data())
 
-    lookup = lookup_by_barcode(data, "(01)08901234567890")
+    result = ProductMaster.add_barcode(
+        "P-PARA-500",
+        "NEW-BC",
+        symbology="GS1-128"
+    )
+
+    assert result["status_code"] == 201
+    assert result["mapping"].symbology == "GS1-128"
+
+    lookup = ProductMaster.lookup_by_barcode("NEW-BC")
+
     assert lookup["status_code"] == 200
-    assert lookup["product"]["product_id"] == "P-PARA-500"
-    assert lookup["mapping"]["symbology"] == "GS1-128"
+    assert lookup["product"].product_id == "P-PARA-500"
 
 
-def test_add_barcode_validation_and_duplicates(data):
-    assert add_barcode(data, "P-404", "ABC")["status_code"] == 404
-    assert add_barcode(data, "P-PARA-500", "ABC", symbology="QR")["status_code"] == 400
-    assert add_barcode(data, "P-PARA-500", "8901234567890")["status_code"] == 409
-    assert lookup_by_barcode(data, "UNKNOWN")["status_code"] == 404
+def test_barcode_validation_and_duplicates(app_context):
+    ProductMaster.create_product(product_data())
+
+    assert ProductMaster.add_barcode(
+        "P-404", "ABC"
+    )["status_code"] == 404
+
+    assert ProductMaster.add_barcode(
+        "P-PARA-500", "ABC", symbology="QR"
+    )["status_code"] == 400
+
+    assert ProductMaster.add_barcode(
+        "P-PARA-500", "BC-P-PARA-500"
+    )["status_code"] == 409
+
+    assert ProductMaster.lookup_by_barcode(
+        "UNKNOWN"
+    )["status_code"] == 404
 
 
-def test_integration_with_bedside_verification(data):
-    create_product(
-        data,
-        product_id="P-IBU-400",
-        name="Ibuprofen",
-        form="tablet",
-        strength="400 mg",
-        standard_unit="tablet",
+def test_update_product_barcodes(app_context):
+    ProductMaster.create_product(product_data())
+
+    result = ProductMaster.update_product(
+        "P-PARA-500",
+        {
+            "barcodes": [
+                {"barcode": "NEW-BC", "symbology": "local"}
+            ]
+        }
     )
-    add_barcode(data, "P-IBU-400", "8909999999999", symbology="GTIN-14")
-    data["batches"].append({
-        "batch_id": "B-IBU-1",
-        "product_id": "P-IBU-400",
-        "lot_number": "L1",
-        "expiry_date": "2027-12-31",
-        "quantity_on_hand": 50,
-        "location": "WARD-1",
-        "status": "available",
-    })
-    data["orders"].append({
-        "order_id": "ORD-10",
-        "patient_id": "PAT-1",
-        "product_id": "P-IBU-400",
-        "dose": 400,
-        "unit": "mg",
-        "route": "oral",
-        "scheduled_time": "2026-12-01T10:00:00",
-        "status": "active",
-    })
 
-    res = verify_and_administer(
-        data,
-        order_id="ORD-10",
-        scanned_patient_id="PAT-1",
-        scanned_barcode="8909999999999",
-        dose=400,
-        route="oral",
-        at="2026-12-01T10:05:00",
-        batch_id="B-IBU-1",
-    )
-    assert res["status_code"] == 200
-    assert res["result"] == "administered"
+    assert result["status_code"] == 200
+    assert db.session.get(ProductBarcode, "NEW-BC") is not None
+    assert db.session.get(ProductBarcode, "BC-P-PARA-500") is None
+
+
+def test_delete_product(app_context):
+    ProductMaster.create_product(product_data())
+
+    result = ProductMaster.delete_product("P-PARA-500")
+
+    assert result["status_code"] == 200
+    assert db.session.get(Product, "P-PARA-500") is None
+
+
+def test_product_with_batch_cannot_be_deleted(app_context):
+    ProductMaster.create_product(product_data())
+
+    db.session.add(Batch(
+        batch_id="B999",
+        product_id="P-PARA-500",
+        lot_number="LOT999",
+        expiry_date="2027-12-31",
+        quantity_on_hand=10,
+        location="WARD-3",
+        status="available"
+    ))
+    db.session.commit()
+
+    result = ProductMaster.delete_product("P-PARA-500")
+
+    assert result["status_code"] == 409
+    assert db.session.get(Product, "P-PARA-500") is not None

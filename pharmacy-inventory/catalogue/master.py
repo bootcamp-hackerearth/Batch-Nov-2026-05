@@ -1,249 +1,432 @@
-"""
-F-01: Product master (HC-CP-05)
 
-Stores each product with product_id, name, form (tablet, injection, syrup,
-other), strength, controlled_schedule (nullable), standard_unit, and barcode
-mappings (barcode, product_id, symbology such as GTIN-14, GS1-128, local).
-"""
+from extensions import db
+from models import (
+    Product,
+    ProductBarcode,
+    Batch,
+    MedicationOrder,
+    ControlledLedger,
+    DiscrepancyCase,
+    ControlledHandover,
+)
 
-from dataclasses import dataclass, field
 
-VALID_FORMS = {"tablet", "injection", "syrup", "other"}
-VALID_SYMBOLOGIES = {"GTIN-14", "GS1-128", "local"}
-UPDATABLE_FIELDS = {"name", "form", "strength", "controlled_schedule", "standard_unit"}
+class ProductMaster:
+    VALID_FORMS = {"tablet", "injection", "syrup", "other"}
+    VALID_SYMBOLOGIES = {"GTIN-14", "GS1-128", "local"}
+    VALID_SCHEDULES = {"H", "H1", "X"}
 
-@dataclass
-class Product:
-    product_id: str
-    name: str
-    form: str
-    strength: str
-    standard_unit: str
-    controlled_schedule: str = None
-    barcodes: list = field(default_factory=list)
+    UPDATABLE_FIELDS = {
+        "name",
+        "form",
+        "strength",
+        "controlled_schedule",
+        "standard_unit",
+    }
 
-    def to_dict(self):
+    @staticmethod
+    def product_data(product):
         return {
-            "product_id": self.product_id,
-            "name": self.name,
-            "form": self.form,
-            "strength": self.strength,
-            "barcodes": self.barcodes,
-            "controlled_schedule": self.controlled_schedule,
-            "standard_unit": self.standard_unit,
+            "product_id": product.product_id,
+            "name": product.name,
+            "form": product.form,
+            "strength": product.strength,
+            "controlled_schedule": product.controlled_schedule,
+            "standard_unit": product.standard_unit,
+            "barcodes": [
+                {
+                    "barcode": item.barcode,
+                    "symbology": item.symbology,
+                }
+                for item in product.barcodes
+            ],
         }
 
+    @classmethod
+    def validate_barcodes(cls, barcodes, product_id=None, allow_existing_same_product=False):
+        if not isinstance(barcodes, list) or not barcodes:
+            return "At least one barcode is required"
 
-@dataclass
-class ProductBarcode:
-    barcode: str
-    product_id: str
-    symbology: str = "local"
+        seen = set()
 
-    def to_dict(self):
+        for item in barcodes:
+            if not isinstance(item, dict):
+                return (
+                    "Each barcode must be an object containing "
+                    "barcode and symbology fields"
+                )
+
+            barcode = item.get("barcode")
+            symbology = item.get("symbology")
+
+            if not isinstance(barcode, str) or not barcode.strip():
+                return "Barcode value is required"
+
+            if not isinstance(symbology, str) or not symbology:
+                return "Barcode symbology is required"
+
+            if symbology not in cls.VALID_SYMBOLOGIES:
+                return "Invalid barcode symbology"
+
+            if barcode in seen:
+                return "Duplicate barcode"
+
+            seen.add(barcode)
+
+            existing = db.session.get(ProductBarcode, barcode)
+
+            if existing and not (allow_existing_same_product and existing.product_id == product_id):
+                return "Barcode already exists"
+
+        return None
+
+    @classmethod
+    def create_product(cls, data):
+        if not isinstance(data, dict):
+            return {"status_code": 400, "error": "JSON body is required"}
+
+        required = [
+            "product_id",
+            "name",
+            "form",
+            "strength",
+            "standard_unit",
+            "barcodes",
+        ]
+
+        missing = [
+            field for field in required
+            if field not in data
+            or data[field] is None
+            or (
+                isinstance(data[field], str)
+                and not data[field].strip()
+            )
+        ]
+
+        if missing:
+            return {
+                "status_code": 400,
+                "error": "Required fields missing: " + ", ".join(missing),
+            }
+
+        for field in ("product_id", "name", "strength", "standard_unit"):
+            if not isinstance(data[field], str):
+                return {
+                    "status_code": 400,
+                    "error": f"{field} must be a string",
+                }
+
+        if data["form"] not in cls.VALID_FORMS:
+            return {
+                "status_code": 400,
+                "error": "Invalid product form",
+            }
+
+        schedule = data.get("controlled_schedule")
+
+        if schedule == "none":
+            schedule = None
+
+        if schedule is not None and (
+            not isinstance(schedule, str)
+            or schedule not in cls.VALID_SCHEDULES
+        ):
+            return {
+                "status_code": 400,
+                "error": "Invalid controlled schedule",
+            }
+
+        if db.session.get(Product, data["product_id"]):
+            return {
+                "status_code": 409,
+                "error": "Product already exists",
+            }
+
+        error = cls.validate_barcodes(data["barcodes"])
+
+        if error:
+            status = 409 if error == "Barcode already exists" else 400
+            return {"status_code": status, "error": error}
+
+        try:
+            product = Product(
+                product_id=data["product_id"],
+                name=data["name"],
+                form=data["form"],
+                strength=data["strength"],
+                controlled_schedule=schedule,
+                standard_unit=data["standard_unit"],
+            )
+
+            db.session.add(product)
+
+            for item in data["barcodes"]:
+                db.session.add(
+                    ProductBarcode(
+                        barcode=item["barcode"],
+                        product_id=data["product_id"],
+                        symbology=item["symbology"],
+                    )
+                )
+
+            db.session.commit()
+
+            return {
+                "status_code": 201,
+                "product": product,
+                "result": "created",
+            }
+
+        except Exception:
+            db.session.rollback()
+            return {
+                "status_code": 400,
+                "error": "Could not create product",
+            }
+
+    @classmethod
+    def get_product(cls, product_id):
+        product = db.session.get(Product, product_id)
+
+        if not product:
+            return {
+                "status_code": 404,
+                "error": "Product not found",
+            }
+
         return {
-            "barcode": self.barcode,
-            "product_id": self.product_id,
-            "symbology": self.symbology,
+            "status_code": 200,
+            "product": product,
         }
 
+    @classmethod
+    def list_products(cls, form=None, controlled_only=False):
+        query = Product.query
 
-def find_product(data, product_id):
-    for product in data.get("products", []):
-        if product["product_id"] == product_id:
-            return product
-    return None
+        if form is not None:
+            if form not in cls.VALID_FORMS:
+                return {
+                    "status_code": 400,
+                    "error": "Invalid product form",
+                }
 
+            query = query.filter_by(form=form)
 
-def find_barcode_mapping(data, barcode):
-    for mapping in data.get("barcode_mappings", []):
-        if mapping["barcode"] == barcode:
-            return mapping
-    return None
+        if controlled_only:
+            query = query.filter(
+                Product.controlled_schedule.isnot(None)
+            )
 
+        products = query.order_by(Product.product_id).all()
 
-def find_product_by_barcode(data, barcode):
-    mapping = find_barcode_mapping(data, barcode)
-    if mapping is not None:
-        return find_product(data, mapping["product_id"])
-    for product in data.get("products", []):
-        if barcode in product.get("barcodes", []):
-            return product
-    return None
+        return {
+            "status_code": 200,
+            "products": products,
+        }
 
+    @classmethod
+    def update_product(cls, product_id, data):
+        product = db.session.get(Product, product_id)
 
-def _is_non_empty_str(value):
-    return isinstance(value, str) and bool(value.strip())
+        if not product:
+            return {
+                "status_code": 404,
+                "error": "Product not found",
+            }
 
+        if not isinstance(data, dict) or not data:
+            return {
+                "status_code": 400,
+                "error": "JSON body is required",
+            }
 
-def _normalize_barcode_entries(barcodes):
-    """Normalize barcode inputs into a list of (barcode, symbology) tuples."""
-    if barcodes is None:
-        return []
-    entries = []
-    for item in barcodes:
-        if isinstance(item, str):
-            entries.append((item, "local"))
-        elif isinstance(item, dict):
-            entries.append((item.get("barcode"), item.get("symbology", "local")))
-        else:
-            return None
-    return entries
+        allowed = cls.UPDATABLE_FIELDS | {"barcodes"}
+        invalid = set(data) - allowed
 
+        if invalid:
+            return {
+                "status_code": 400,
+                "error": "Invalid fields: " + ", ".join(sorted(invalid)),
+            }
 
-# ---------- product master operations ----------
+        for field in ("name", "strength", "standard_unit"):
+            if field in data and (
+                not isinstance(data[field], str)
+                or not data[field].strip()
+            ):
+                return {
+                    "status_code": 400,
+                    "error": f"{field} cannot be empty",
+                }
 
-def create_product(data, product_id, name, form, strength, standard_unit,
-                   controlled_schedule=None, barcodes=None):
-    """
-    Register a new product in data["products"] and optional barcode mappings.
+        if "form" in data:
+            if (
+                not isinstance(data["form"], str)
+                or data["form"] not in cls.VALID_FORMS
+            ):
+                return {
+                    "status_code": 400,
+                    "error": "Invalid product form",
+                }
 
-    Returns:
-        {"status_code": 201, "result": "created", "product": ...}
-        {"status_code": 400, "result": "error", "error": ...}
-        {"status_code": 409, "result": "error", "error": ...}
-    """
-    required = {
-        "product_id": product_id,
-        "name": name,
-        "form": form,
-        "strength": strength,
-        "standard_unit": standard_unit,
-    }
-    for field, value in required.items():
-        if not _is_non_empty_str(value):
-            return {"status_code": 400, "result": "error", "error": f"invalid {field}"}
+        if "controlled_schedule" in data:
+            schedule = data["controlled_schedule"]
 
-    normalized_form = form.strip().lower()
-    if normalized_form not in VALID_FORMS:
-        return {"status_code": 400, "result": "error", "error": "invalid form"}
+            if schedule == "none":
+                data["controlled_schedule"] = None
+            elif schedule is not None and (
+                not isinstance(schedule, str)
+                or schedule not in cls.VALID_SCHEDULES
+            ):
+                return {
+                    "status_code": 400,
+                    "error": "Invalid controlled schedule",
+                }
 
-    if find_product(data, product_id) is not None:
-        return {"status_code": 409, "result": "error", "error": "duplicate product_id"}
+        if "barcodes" in data:
+            error = cls.validate_barcodes(data["barcodes"],product_id=product_id,allow_existing_same_product=True,)
 
-    entries = _normalize_barcode_entries(barcodes)
-    if entries is None:
-        return {"status_code": 400, "result": "error", "error": "invalid barcodes"}
+            if error:
+                status = 409 if error == "Barcode already exists" else 400
+                return {
+                    "status_code": status,
+                    "error": error,
+                }
 
-    seen = set()
-    for barcode, symbology in entries:
-        if not _is_non_empty_str(barcode):
-            return {"status_code": 400, "result": "error", "error": "invalid barcode"}
-        if symbology not in VALID_SYMBOLOGIES:
-            return {"status_code": 400, "result": "error", "error": "invalid symbology"}
-        if barcode in seen or find_product_by_barcode(data, barcode) is not None:
-            return {"status_code": 409, "result": "error", "error": "duplicate barcode"}
-        seen.add(barcode)
+        try:
+            for field in cls.UPDATABLE_FIELDS:
+                if field in data:
+                    setattr(product, field, data[field])
 
-    product = Product(
-    product_id=product_id.strip(),
-    name=name.strip(),
-    form=normalized_form,
-    strength=strength.strip(),
-    standard_unit=standard_unit.strip(),
-    controlled_schedule=controlled_schedule,
-    barcodes=[b for b, _ in entries],
-    ).to_dict()
-    data.setdefault("products", []).append(product)
+            if "barcodes" in data:
+                ProductBarcode.query.filter_by(
+                    product_id=product_id
+                ).delete()
 
-    mappings = data.setdefault("barcode_mappings", [])
-    for barcode, symbology in entries:
-        mappings.append(
-        ProductBarcode(
-        barcode=barcode,
-        product_id=product["product_id"],
-        symbology=symbology,
-    ).to_dict()
-    )
+                for item in data["barcodes"]:
+                    db.session.add(
+                        ProductBarcode(
+                            barcode=item["barcode"],
+                            product_id=product_id,
+                            symbology=item["symbology"],
+                        )
+                    )
 
-    return {"status_code": 201, "result": "created", "product": product}
+            db.session.commit()
 
+            return {
+                "status_code": 200,
+                "product": product,
+            }
 
-def get_product(data, product_id):
-    """Fetch a product by product_id."""
-    product = find_product(data, product_id)
-    if product is None:
-        return {"status_code": 404, "result": "error", "error": "product not found"}
-    return {"status_code": 200, "result": "ok", "product": product}
+        except Exception:
+            db.session.rollback()
+            return {
+                "status_code": 400,
+                "error": "Could not update product",
+            }
 
+    @classmethod
+    def add_barcode(cls, product_id, barcode, symbology="local"):
+        product = db.session.get(Product, product_id)
 
-def list_products(data, form=None, controlled_only=False):
-    """List products, optionally filtered by form or controlled status."""
-    products = data.get("products", [])
-    if form is not None:
-        normalized_form = form.strip().lower()
-        if normalized_form not in VALID_FORMS:
-            return {"status_code": 400, "result": "error", "error": "invalid form"}
-        products = [p for p in products if p.get("form") == normalized_form]
-    if controlled_only:
-        products = [p for p in products if p.get("controlled_schedule") is not None]
-    return {"status_code": 200, "result": "ok", "products": list(products)}
+        if not product:
+            return {
+                "status_code": 404,
+                "error": "Product not found",
+            }
 
+        error = cls.validate_barcodes(
+            [{"barcode": barcode, "symbology": symbology}],
+            product_id=product_id,
+        )
 
-def update_product(data, product_id, **fields):
-    """Update mutable fields on an existing product."""
-    product = find_product(data, product_id)
-    if product is None:
-        return {"status_code": 404, "result": "error", "error": "product not found"}
+        if error:
+            status = 409 if error == "Barcode already exists" else 400
+            return {
+                "status_code": status,
+                "error": error,
+            }
 
-    unknown = set(fields) - UPDATABLE_FIELDS
-    if unknown:
-        return {"status_code": 400, "result": "error", "error": "invalid field"}
+        try:
+            mapping = ProductBarcode(
+                barcode=barcode,
+                product_id=product_id,
+                symbology=symbology,
+            )
 
-    updates = {}
-    for field, value in fields.items():
-        if field == "controlled_schedule":
-            updates[field] = value
-            continue
-        if not _is_non_empty_str(value):
-            return {"status_code": 400, "result": "error", "error": f"invalid {field}"}
-        if field == "form":
-            normalized_form = value.strip().lower()
-            if normalized_form not in VALID_FORMS:
-                return {"status_code": 400, "result": "error", "error": "invalid form"}
-            updates[field] = normalized_form
-        else:
-            updates[field] = value.strip()
+            db.session.add(mapping)
+            db.session.commit()
 
-    product.update(updates)
-    return {"status_code": 200, "result": "updated", "product": product}
+            return {
+                "status_code": 201,
+                "mapping": mapping,
+            }
 
+        except Exception:
+            db.session.rollback()
+            return {
+                "status_code": 400,
+                "error": "Could not add barcode",
+            }
 
-def add_barcode(data, product_id, barcode, symbology="local"):
-    """Map a barcode with symbology to an existing product."""
-    product = find_product(data, product_id)
-    if product is None:
-        return {"status_code": 404, "result": "error", "error": "product not found"}
+    @classmethod
+    def lookup_by_barcode(cls, barcode):
+        mapping = db.session.get(ProductBarcode, barcode)
 
-    if not _is_non_empty_str(barcode):
-        return {"status_code": 400, "result": "error", "error": "invalid barcode"}
+        if not mapping:
+            return {
+                "status_code": 404,
+                "error": "Barcode not found",
+            }
 
-    if symbology not in VALID_SYMBOLOGIES:
-        return {"status_code": 400, "result": "error", "error": "invalid symbology"}
+        return {
+            "status_code": 200,
+            "product": mapping.product,
+            "mapping": mapping,
+        }
 
-    if find_product_by_barcode(data, barcode) is not None:
-        return {"status_code": 409, "result": "error", "error": "duplicate barcode"}
+    @classmethod
+    def delete_product(cls, product_id):
+        product = db.session.get(Product, product_id)
 
-    mapping = ProductBarcode(
-    barcode=barcode,
-    product_id=product_id,
-    symbology=symbology,
-    ).to_dict()
-    data.setdefault("barcode_mappings", []).append(mapping)
-    product.setdefault("barcodes", []).append(barcode)
+        if not product:
+            return {
+                "status_code": 404,
+                "error": "Product not found",
+            }
 
-    return {"status_code": 201, "result": "created", "mapping": mapping}
+        references = [
+            Batch.query.filter_by(product_id=product_id).first(),
+            MedicationOrder.query.filter_by(product_id=product_id).first(),
+            ControlledLedger.query.filter_by(product_id=product_id).first(),
+            DiscrepancyCase.query.filter_by(product_id=product_id).first(),
+            ControlledHandover.query.filter_by(product_id=product_id).first(),
+        ]
 
+        if any(references):
+            return {
+                "status_code": 409,
+                "error": "Product is in use and cannot be deleted",
+            }
 
-def lookup_by_barcode(data, barcode):
-    """Resolve a barcode to its product and mapping metadata."""
-    product = find_product_by_barcode(data, barcode)
-    if product is None:
-        return {"status_code": 404, "result": "error", "error": "unknown barcode"}
-    mapping = find_barcode_mapping(data, barcode)
-    return {
-        "status_code": 200,
-        "result": "ok",
-        "product": product,
-        "mapping": mapping,
-    }
+        try:
+            ProductBarcode.query.filter_by(
+                product_id=product_id
+            ).delete()
+
+            db.session.delete(product)
+            db.session.commit()
+
+            return {
+                "status_code": 200,
+                "message": "Product deleted successfully",
+            }
+
+        except Exception:
+            db.session.rollback()
+            return {
+                "status_code": 400,
+                "error": "Could not delete product",
+            }

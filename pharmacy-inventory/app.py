@@ -1,4 +1,4 @@
-
+from werkzeug.exceptions import HTTPException
 from flask import Flask, jsonify
 from flask_cors import CORS
 from config import DevelopmentConfig
@@ -47,6 +47,10 @@ def create_app(config_class=DevelopmentConfig):
     @app.errorhandler(Exception)
     def handle_exception(error):
         db.session.rollback()
+
+        if isinstance(error, HTTPException):
+            return jsonify({"error": error.description}), error.code
+
         return jsonify({"error": "An unexpected error occurred"}), 500
 
     from expiry.commands import register_expiry_commands

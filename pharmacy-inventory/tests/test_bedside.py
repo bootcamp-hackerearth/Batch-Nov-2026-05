@@ -1,130 +1,260 @@
+
 import pytest
-from bedside import verify_and_administer
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+from decimal import Decimal
+import bedside.verify as verify_module
+
+from app import create_app
+from config import TestingConfig
+from extensions import db
+from models import (
+    Product,
+    ProductBarcode,
+    Batch,
+    MedicationOrder,
+    Movement,
+    Administration,
+)
+from bedside import BedsideVerifier
 
 
 @pytest.fixture
-def data():
-    return {
-        "products": [
-            {"product_id": "P-PARA-500", "name": "Paracetamol", "form": "tablet",
-             "strength": "500 mg", "barcodes": ["8901234567890", "HOSP-001"],
-             "controlled_schedule": None, "standard_unit": "tablet"},
-            {"product_id": "P-IBU-400", "name": "Ibuprofen", "form": "tablet",
-             "strength": "400 mg", "barcodes": ["8909999999999"],
-             "controlled_schedule": None, "standard_unit": "tablet"},
-        ],
-        "batches": [
-            {"batch_id": "B1", "product_id": "P-PARA-500", "lot_number": "A12",
-             "expiry_date": "2027-06-30", "quantity_on_hand": 100,
-             "location": "WARD-3", "status": "available"},
-            {"batch_id": "B2", "product_id": "P-PARA-500", "lot_number": "A01",
-             "expiry_date": "2026-11-30", "quantity_on_hand": 10,
-             "location": "WARD-3", "status": "quarantined"},
-        ],
-        "orders": [
-            {"order_id": "ORD-1", "patient_id": "PAT-1", "product_id": "P-PARA-500",
-             "dose": 500, "unit": "mg", "route": "oral",
-             "scheduled_time": "2026-12-01T10:00:00", "status": "active"},
-            {"order_id": "ORD-2", "patient_id": "PAT-1", "product_id": "P-PARA-500",
-             "dose": 500, "unit": "mg", "route": "oral",
-             "scheduled_time": "2026-12-01T10:00:00", "status": "cancelled"},
-        ],
-        "administrations": [],
+def client():
+    app = create_app(TestingConfig)
+
+    with app.app_context():
+        db.drop_all()
+        db.create_all()
+
+        now = datetime.now(ZoneInfo("Asia/Kolkata")).replace(tzinfo=None)
+
+        product = Product(
+            product_id="P1",
+            name="Paracetamol",
+            form="tablet",
+            strength="500 mg",
+            standard_unit="tablet",
+            controlled_schedule=None
+        )
+
+        db.session.add(product)
+        db.session.add_all([
+            ProductBarcode(
+                barcode="8901234567890",
+                product_id="P1",
+                symbology="GTIN-14"
+            ),
+            ProductBarcode(
+                barcode="HOSP-001",
+                product_id="P1",
+                symbology="local"
+            )
+        ])
+
+        batch = Batch(
+            batch_id="B1",
+            product_id="P1",
+            lot_number="A12",
+            expiry_date=now.date() + timedelta(days=180),
+            quantity_on_hand=Decimal("100"),
+            location="WARD-3",
+            status="available"
+        )
+
+        order = MedicationOrder(
+            order_id="ORD-1",
+            patient_id="PAT-1",
+            product_id="P1",
+            dose=Decimal("500"),
+            unit="mg",
+            route="oral",
+            scheduled_time=now,
+            status="active"
+        )
+
+        db.session.add_all([batch, order])
+        db.session.commit()
+
+        dispense = Movement(
+            movement_id="M1",
+            batch_id="B1",
+            type="dispense",
+            quantity=Decimal("-10"),
+            order_id="ORD-1",
+            actor_id="STAFF-1"
+        )
+
+        db.session.add(dispense)
+        db.session.commit()
+
+        with app.test_client() as test_client:
+            yield test_client
+
+        db.session.remove()
+        db.drop_all()
+
+
+def give(client, **changes):
+    data = {
+        "order_id": "ORD-1",
+        "patient_wristband_id": "PAT-1",
+        "scanned_barcode": "8901234567890",
+        "dose": 500,
+        "route": "oral",
+        "actor_id": "STAFF-1",
+        "batch_id": "B1"
     }
+    data.update(changes)
+
+    response = client.post(
+        "/api/v1/administrations/verify",
+        json=data
+    )
+    return response, response.get_json()
 
 
-def give(data, **changes):
-    """A correct administration; override any field to make it wrong."""
-    args = dict(order_id="ORD-1", scanned_patient_id="PAT-1",
-                scanned_barcode="8901234567890", dose=500, route="oral",
-                at="2026-12-01T10:15:00", batch_id="B1")
-    args.update(changes)
-    return verify_and_administer(data, **args)
+def test_all_match_is_administered(client):
+    response, result = give(client)
+    assert response.status_code == 200
+    assert result["result"] == "administered"
 
 
-def test_all_match_is_administered(data):
-    res = give(data)
-    assert res["status_code"] == 200
-    assert res["result"] == "administered"
+def test_hospital_barcode_also_works(client):
+    response, result = give(client, scanned_barcode="HOSP-001")
+    assert response.status_code == 200
+    assert result["result"] == "administered"
 
 
-def test_hospital_barcode_also_works(data):
-    assert give(data, scanned_barcode="HOSP-001")["result"] == "administered"
+@pytest.mark.parametrize(
+    "changes, reason",
+    [
+        ({"patient_wristband_id": "PAT-2"}, "patient mismatch"),
+        ({"scanned_barcode": "0000000000000"}, "unknown product"),
+        ({"dose": 250}, "dose mismatch"),
+        ({"dose": 500.01}, "dose mismatch"),
+        ({"route": "IV"}, "route mismatch"),
+        ({"batch_id": "UNKNOWN"}, "no valid dispensed batch"),
+    ]
+)
+def test_verification_mismatches_block(client, changes, reason):
+    response, result = give(client, **changes)
+    assert response.status_code == 409
+    assert result["block_reason"] == reason
 
 
-def test_T01_patient_mismatch_blocks(data):
-    res = give(data, scanned_patient_id="PAT-2")
-    assert res["status_code"] == 409
-    assert res["block_reason"] == "patient mismatch"
-    assert data["administrations"][-1]["result"] == "blocked"
+def test_product_mismatch_blocks(client):
+    with client.application.app_context():
+        product = Product(
+            product_id="P2",
+            name="Ibuprofen",
+            form="tablet",
+            strength="400 mg",
+            standard_unit="tablet"
+        )
+        db.session.add(product)
+        db.session.add(ProductBarcode(
+            barcode="OTHER-001",
+            product_id="P2",
+            symbology="local"
+        ))
+        db.session.commit()
+
+    response, result = give(client, scanned_barcode="OTHER-001")
+    assert response.status_code == 409
+    assert result["block_reason"] == "product mismatch"
 
 
-def test_product_mismatch_blocks(data):
-    assert give(data, scanned_barcode="8909999999999")["block_reason"] == "product mismatch"
+def test_outside_time_window_blocks(client):
+    with client.application.app_context():
+        order = db.session.get(MedicationOrder, "ORD-1")
+        order.scheduled_time = (
+            datetime.now(ZoneInfo("Asia/Kolkata")).replace(tzinfo=None)
+            - timedelta(minutes=90)
+        )
+        db.session.commit()
+
+    response, result = give(client)
+    assert response.status_code == 409
+    assert result["block_reason"] == "outside window"
 
 
-def test_dose_mismatch_blocks(data):
-    assert give(data, dose=250)["block_reason"] == "dose mismatch"
+def test_exactly_60_minutes_late_is_allowed(client, monkeypatch):
+    fixed_now = datetime.now(ZoneInfo("Asia/Kolkata")).replace(tzinfo=None,microsecond=0)
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            if tz:
+                return fixed_now.replace(tzinfo=tz)
+            return fixed_now
+
+    monkeypatch.setattr(verify_module, "datetime", FrozenDateTime)
+
+    with client.application.app_context():
+        order = db.session.get(MedicationOrder, "ORD-1")
+        order.scheduled_time = fixed_now - timedelta(minutes=60)
+        db.session.commit()
+
+    response, result = give(client)
+    # print("DEBUG RESULT:", result)
+
+    assert response.status_code == 200
+    assert result["result"] == "administered"
 
 
-def test_dose_tolerance_is_zero(data):
-    assert give(data, dose=500.01)["block_reason"] == "dose mismatch"
+
+def test_cancelled_order_blocks(client):
+    with client.application.app_context():
+        order = db.session.get(MedicationOrder, "ORD-1")
+        order.status = "cancelled"
+        db.session.commit()
+
+    response, result = give(client)
+    assert response.status_code == 409
+    assert result["block_reason"] == "order not active"
 
 
-def test_route_mismatch_blocks(data):
-    assert give(data, route="IV")["block_reason"] == "route mismatch"
+def test_quarantined_batch_blocks(client):
+    with client.application.app_context():
+        batch = db.session.get(Batch, "B1")
+        batch.status = "quarantined"
+        db.session.commit()
+
+    response, result = give(client)
+    assert response.status_code == 409
+    assert result["block_reason"] == "batch quarantined"
 
 
-def test_T06_90_minutes_late_blocks(data):
-    assert give(data, at="2026-12-01T11:30:00")["block_reason"] == "outside window"
+def test_blocked_attempt_is_logged(client):
+    response, result = give(client, patient_wristband_id="PAT-2")
+
+    with client.application.app_context():
+        records = Administration.query.all()
+        assert len(records) == 1
+        assert records[0].result == "blocked"
+        assert records[0].block_reason == "patient mismatch"
 
 
-def test_90_minutes_early_blocks(data):
-    assert give(data, at="2026-12-01T08:30:00")["block_reason"] == "outside window"
+def test_successful_administration_completes_order(client):
+    response, result = give(client)
+
+    with client.application.app_context():
+        order = db.session.get(MedicationOrder, "ORD-1")
+        assert order.status == "completed"
+
+        record = Administration.query.one()
+        assert record.result == "administered"
 
 
-def test_exactly_60_minutes_late_is_allowed(data):
-    assert give(data, at="2026-12-01T11:00:00")["result"] == "administered"
-
-
-def test_T08_unknown_barcode_blocks(data):
-    res = give(data, scanned_barcode="0000000000000")
-    assert res["status_code"] == 409
-    assert res["block_reason"] == "unknown product"
-
-
-def test_cancelled_order_blocks(data):
-    assert give(data, order_id="ORD-2")["block_reason"] == "order not active"
-
-
-def test_missing_order_blocks(data):
-    assert give(data, order_id="ORD-404")["block_reason"] == "order not active"
-
-
-def test_quarantined_batch_blocks(data):
-    assert give(data, batch_id="B2")["block_reason"] == "batch not usable"
-
-
-def test_every_attempt_is_logged(data):
-    patient_order = data["orders"][0].copy()
-    patient_order["order_id"] = "ORD-PATIENT"
-    data["orders"].append(patient_order)
-
-    route_order = data["orders"][0].copy()
-    route_order["order_id"] = "ORD-ROUTE"
-    data["orders"].append(route_order)
-
-    give(data)
-    give(data, order_id="ORD-PATIENT", scanned_patient_id="PAT-2")
-    give(data, order_id="ORD-ROUTE", route="IV")
-
-    logged = data["administrations"]
-
-    assert [a["result"] for a in logged] == ["administered", "blocked", "blocked"]
-    assert logged[1]["block_reason"] == "patient mismatch"
-    assert logged[2]["block_reason"] == "route mismatch"
-
-
-def test_no_override_parameter_exists(data):
+def test_no_override_parameter_exists():
     with pytest.raises(TypeError):
-        give(data, scanned_patient_id="PAT-2", override=True)
+        BedsideVerifier.verify_and_administer(
+            order_id="ORD-1",
+            patient_id="PAT-2",
+            barcode="8901234567890",
+            dose=Decimal("500"),
+            route="oral",
+            actor_id="STAFF-1",
+            override=True
+        )

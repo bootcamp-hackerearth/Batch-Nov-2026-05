@@ -1,1 +1,1 @@
-from .verify import verify_and_administer
+from .verify import BedsideVerifier

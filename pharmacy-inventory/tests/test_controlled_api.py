@@ -108,6 +108,25 @@ def test_T05_stock_variance_creates_discrepancy(client):
     assert result["variance"] == "-2.00"
     assert result["discrepancy_opened"] is True
 
+def test_positive_stock_variance_creates_discrepancy(client):
+    response = client.post(
+        "/api/v1/controlled/handover",
+        json={
+            "location": "WARD-3",
+            "staff_1": "NURSE-1",
+            "staff_2": "NURSE-2",
+            "counts": [{"product_id": "MORPH", "counted": 22}]
+        }
+    )
+
+    assert response.status_code == 200
+    result = response.get_json()["results"][0]
+
+    assert result["expected"] == "20.00"
+    assert result["counted"] == "22"
+    assert result["variance"] == "2.00"
+    assert result["discrepancy_opened"] is True
+
 
 def test_matching_count_does_not_create_discrepancy(client):
     response = client.post(

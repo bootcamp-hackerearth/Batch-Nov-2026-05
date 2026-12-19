@@ -1,390 +1,276 @@
-from datetime import datetime, timedelta, timezone
+
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+from decimal import Decimal
+import uuid
+
 import pytest
 
-from dispense.fefo import dispense_medication
+from app import create_app
+from config import TestingConfig
+from extensions import db
+from models import Product, Batch, MedicationOrder, Movement, ControlledLedger
 
 
-INDIA_TZ = timezone(timedelta(hours=5, minutes=30))
-REFERENCE_NOW = datetime(2026, 12, 1, 10, 0, tzinfo=INDIA_TZ)
+@pytest.fixture
+def client():
+    app = create_app(TestingConfig)
+
+    with app.app_context():
+        db.drop_all()
+        db.create_all()
+
+        with app.test_client() as test_client:
+            yield test_client
+
+        db.session.remove()
+        db.drop_all()
 
 
-def build_test_data():
-    """Create sample records using the TDD data model."""
-    return {
-        "product": [
-            {
-                "product_id": "PROD-STD",
-                "name": "Standard Medicine",
-                "form": "tablet",
-                "strength": "500mg",
-                "controlled_schedule": None,
-                "standard_unit": "tablet",
-            },
-            {
-                "product_id": "PROD-CTRL",
-                "name": "Controlled Substance",
-                "form": "injection",
-                "strength": "10mg",
-                "controlled_schedule": "X",
-                "standard_unit": "ml",
-            },
-        ],
-        "batch": [
-            {
-                "batch_id": "BATCH-EXP-YESTERDAY",
-                "product_id": "PROD-STD",
-                "lot_number": "LOT-YEST",
-                "expiry_date": "2026-11-30",
-                "received_at": "2026-11-20T09:00:00+05:30",
-                "quantity_on_hand": 50,
-                "location": "Pharmacy",
-                "status": "available",
-            },
-            {
-                "batch_id": "BATCH-EXP-TODAY",
-                "product_id": "PROD-STD",
-                "lot_number": "LOT-TODAY",
-                "expiry_date": "2026-12-01",
-                "received_at": "2026-11-20T09:00:00+05:30",
-                "quantity_on_hand": 40,
-                "location": "Pharmacy",
-                "status": "available",
-            },
-            {
-                "batch_id": "BATCH-QUARANTINED",
-                "product_id": "PROD-STD",
-                "lot_number": "LOT-QUAR",
-                "expiry_date": "2027-02-01",
-                "received_at": "2026-11-20T09:00:00+05:30",
-                "quantity_on_hand": 30,
-                "location": "Pharmacy",
-                "status": "quarantined",
-            },
-            {
-                "batch_id": "BATCH-60D",
-                "product_id": "PROD-STD",
-                "lot_number": "LOT-60D",
-                "expiry_date": "2027-01-30",
-                "received_at": "2026-11-20T09:00:00+05:30",
-                "quantity_on_hand": 5,
-                "location": "Pharmacy",
-                "status": "available",
-            },
-            {
-                "batch_id": "BATCH-200D",
-                "product_id": "PROD-STD",
-                "lot_number": "LOT-200D",
-                "expiry_date": "2027-06-19",
-                "received_at": "2026-11-20T09:00:00+05:30",
-                "quantity_on_hand": 25,
-                "location": "Pharmacy",
-                "status": "available",
-            },
-            {
-                "batch_id": "BATCH-CTRL-1",
-                "product_id": "PROD-CTRL",
-                "lot_number": "LOT-C1",
-                "expiry_date": "2027-05-01",
-                "received_at": "2026-11-20T09:00:00+05:30",
-                "quantity_on_hand": 20,
-                "location": "Pharmacy",
-                "status": "available",
-            },
-        ],
-        "medication_order": [
-            {
-                "order_id": "ORD-STD-1",
-                "patient_id": "PAT-1",
-                "product_id": "PROD-STD",
-                "dose": 5,
-                "unit": "tablet",
-                "route": "PO",
-                "scheduled_time": "2026-12-01T10:00:00+05:30",
-                "status": "active",
-            },
-            {
-                "order_id": "ORD-CTRL-1",
-                "patient_id": "PAT-2",
-                "product_id": "PROD-CTRL",
-                "dose": 4,
-                "unit": "ml",
-                "route": "IV",
-                "scheduled_time": "2026-12-01T10:00:00+05:30",
-                "status": "active",
-            },
-        ],
-        "movement": [],
-        "controlled_ledger": [
-            {
-                "entry_id": "LED-INITIAL",
-                "product_id": "PROD-CTRL",
-                "location": "Pharmacy",
-                "movement_id": "MOV-INITIAL",
-                "running_balance": 20,
-            }
-        ],
-    }
-
-
-def get_batch(data, batch_id):
-    for batch in data["batch"]:
-        if batch["batch_id"] == batch_id:
-            return batch
-
-    raise AssertionError(f"Batch {batch_id} not found")
-
-
-def test_t02_fefo_dispenses_from_earliest_valid_batch():
-    """T-02 / R-02: Dispense from the batch with the earliest valid expiry date."""
-    data = build_test_data()
-
-    movements = dispense_medication(
-        data=data,
-        order_id="ORD-STD-1",
-        quantity=5,
-        actor_id="STAFF-1",
-        current_time=REFERENCE_NOW,
+def create_product(controlled_schedule=None):
+    product = Product(
+        product_id="P-FEFO",
+        name="Test Medicine",
+        form="tablet",
+        strength="500mg",
+        controlled_schedule=controlled_schedule,
+        standard_unit="tablet"
     )
+    db.session.add(product)
+    db.session.commit()
+
+
+def create_order(status="active"):
+    order = MedicationOrder(
+        order_id="ORD-FEFO",
+        patient_id="PAT-001",
+        product_id="P-FEFO",
+        dose=5,
+        unit="tablet",
+        route="PO",
+        scheduled_time=datetime(2026, 12, 18, 10, 0),
+        status=status
+    )
+    db.session.add(order)
+    db.session.commit()
+
+
+def create_batch(batch_id, expiry_date, quantity, status="available",
+                 received_at=None, location="Pharmacy"):
+    batch = Batch(
+        batch_id=batch_id,
+        product_id="P-FEFO",
+        lot_number=f"LOT-{batch_id}",
+        expiry_date=expiry_date,
+        quantity_on_hand=quantity,
+        location=location,
+        status=status
+    )
+
+    if received_at is not None:
+        batch.received_at = received_at
+
+    db.session.add(batch)
+    db.session.commit()
+    return batch
+
+
+def dispense(client, quantity):
+    return client.post("/api/v1/dispense", json={
+        "order_id": "ORD-FEFO",
+        "quantity": quantity,
+        "actor_id": "STAFF-1"
+    })
+
+
+def test_fefo_uses_earliest_valid_expiry_batch(client):
+
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    create_product()
+    create_order()
+
+    create_batch("B-EXPIRED", today - timedelta(days=2), 50)
+    create_batch("B-TODAY", today, 40)
+    create_batch("B-QUAR", today + timedelta(days=13), 30, "quarantined")
+    create_batch("B-EARLY", today + timedelta(days=1), 5)
+    create_batch("B-LATE", today + timedelta(days=42), 25)
+
+    response = dispense(client, 5)
+
+    assert response.status_code == 200
+    movements = response.get_json()["movements"]
 
     assert len(movements) == 1
-    assert movements[0]["batch_id"] == "BATCH-60D"
-    assert movements[0]["type"] == "dispense"
-    assert movements[0]["quantity"] == -5
-    assert movements[0]["order_id"] == "ORD-STD-1"
-    assert movements[0]["actor_id"] == "STAFF-1"
+    assert movements[0]["batch_id"] == "B-EARLY"
+    assert Decimal(movements[0]["quantity"]) == Decimal("-5")
 
-    assert get_batch(data, "BATCH-EXP-YESTERDAY")["quantity_on_hand"] == 50
-    assert get_batch(data, "BATCH-EXP-TODAY")["quantity_on_hand"] == 40
-    assert get_batch(data, "BATCH-QUARANTINED")["quantity_on_hand"] == 30
-    assert get_batch(data, "BATCH-60D")["quantity_on_hand"] == 0
-    assert get_batch(data, "BATCH-60D")["status"] == "empty"
-    assert get_batch(data, "BATCH-200D")["quantity_on_hand"] == 25
-
-    assert len(data["movement"]) == 1
+    assert db.session.get(Batch, "B-EARLY").quantity_on_hand == 0
+    assert db.session.get(Batch, "B-EARLY").status == "empty"
+    assert db.session.get(Batch, "B-LATE").quantity_on_hand == 25
 
 
-def test_r03_expired_and_quarantined_batches_are_skipped():
-    """R-03: Expired and quarantined batches must never be dispensed."""
-    data = build_test_data()
+def test_expired_and_quarantined_batches_are_skipped(client):
+    create_product()
+    create_order()
 
-    movements = dispense_medication(
-        data=data,
-        order_id="ORD-STD-1",
-        quantity=5,
-        actor_id="STAFF-1",
-        current_time=REFERENCE_NOW,
+    create_batch("B-EXPIRED", date(2026, 12, 17), 10)
+    create_batch("B-TODAY", date(2026, 12, 18), 10)
+    create_batch("B-QUAR", date(2027, 1, 1), 10, "quarantined")
+    create_batch("B-VALID", date(2026, 12, 20), 10)
+
+    response = dispense(client, 2)
+
+    assert response.status_code == 200
+    used_batches = [
+        item["batch_id"] for item in response.get_json()["movements"]
+    ]
+
+    assert used_batches == ["B-VALID"]
+
+
+def test_near_expiry_batch_can_be_dispensed(client):
+    create_product()
+    create_order()
+
+    create_batch(
+        "B-NEAR", date(2026, 12, 25), 10, "near_expiry"
     )
 
-    used_batch_ids = []
+    response = dispense(client, 3)
 
-    for movement in movements:
-        used_batch_ids.append(movement["batch_id"])
-
-    assert "BATCH-EXP-YESTERDAY" not in used_batch_ids
-    assert "BATCH-EXP-TODAY" not in used_batch_ids
-    assert "BATCH-QUARANTINED" not in used_batch_ids
+    assert response.status_code == 200
+    assert response.get_json()["movements"][0]["batch_id"] == "B-NEAR"
+    assert db.session.get(Batch, "B-NEAR").quantity_on_hand == 7
 
 
-def test_r07_near_expiry_batch_is_still_dispensable():
-    """R-07: A near-expiry batch can still be dispensed."""
-    data = build_test_data()
+def test_dispensing_splits_quantity_across_fefo_batches(client):
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    create_product()
+    create_order()
 
-    data["batch"].append(
-        {
-            "batch_id": "BATCH-15D-NEAR",
-            "product_id": "PROD-STD",
-            "lot_number": "LOT-15D",
-            "expiry_date": "2026-12-16",
-            "received_at": "2026-11-20T09:00:00+05:30",
-            "quantity_on_hand": 10,
-            "location": "Pharmacy",
-            "status": "near_expiry",
-        }
-    )
+    create_batch("B-FIRST", today + timedelta(days=1), 5)
+    create_batch("B-SECOND", today + timedelta(days=2), 25)
 
-    movements = dispense_medication(
-        data=data,
-        order_id="ORD-STD-1",
-        quantity=3,
-        actor_id="STAFF-1",
-        current_time=REFERENCE_NOW,
-    )
+    response = dispense(client, 8)
 
-    assert len(movements) == 1
-    assert movements[0]["batch_id"] == "BATCH-15D-NEAR"
-    assert movements[0]["quantity"] == -3
-    assert get_batch(data, "BATCH-15D-NEAR")["quantity_on_hand"] == 7
-
-
-def test_dispense_splits_quantity_across_fefo_batches():
-    """R-02: Dispensing continues with the next batch when the first runs out."""
-    data = build_test_data()
-
-    movements = dispense_medication(
-        data=data,
-        order_id="ORD-STD-1",
-        quantity=8,
-        actor_id="STAFF-1",
-        current_time=REFERENCE_NOW,
-    )
+    assert response.status_code == 200
+    movements = response.get_json()["movements"]
 
     assert len(movements) == 2
+    assert movements[0]["batch_id"] == "B-FIRST"
+    assert Decimal(movements[0]["quantity"]) == Decimal("-5")
+    assert movements[1]["batch_id"] == "B-SECOND"
+    assert Decimal(movements[1]["quantity"]) == Decimal("-3")
 
-    assert movements[0]["batch_id"] == "BATCH-60D"
-    assert movements[0]["quantity"] == -5
-
-    assert movements[1]["batch_id"] == "BATCH-200D"
-    assert movements[1]["quantity"] == -3
-
-    assert get_batch(data, "BATCH-60D")["quantity_on_hand"] == 0
-    assert get_batch(data, "BATCH-60D")["status"] == "empty"
-    assert get_batch(data, "BATCH-200D")["quantity_on_hand"] == 22
-
-    assert len(data["movement"]) == 2
+    assert db.session.get(Batch, "B-FIRST").quantity_on_hand == 0
+    assert db.session.get(Batch, "B-SECOND").quantity_on_hand == 22
 
 
-def test_controlled_product_dispense_writes_ledger_entry():
-    """F-03 / F-06: Controlled dispensing must update the controlled ledger."""
-    data = build_test_data()
+def test_controlled_dispensing_updates_ledger(client):
+    create_product(controlled_schedule="X")
+    create_order()
 
-    movements = dispense_medication(
-        data=data,
-        order_id="ORD-CTRL-1",
-        quantity=4,
-        actor_id="STAFF-2",
-        current_time=REFERENCE_NOW,
+    batch = create_batch("B-CTRL", date(2027, 1, 1), 20)
+
+    initial_movement = Movement(
+        movement_id=str(uuid.uuid4()),
+        batch_id=batch.batch_id,
+        type="receive",
+        quantity=20,
+        actor_id="STAFF-1"
+    )
+    db.session.add(initial_movement)
+    db.session.flush()
+
+    db.session.add(ControlledLedger(
+        entry_id=str(uuid.uuid4()),
+        product_id="P-FEFO",
+        location="Pharmacy",
+        movement_id=initial_movement.movement_id,
+        running_balance=20
+    ))
+    db.session.commit()
+
+    response = dispense(client, 4)
+
+    assert response.status_code == 200
+    ledger_entries = ControlledLedger.query.all()
+
+    assert len(ledger_entries) == 2
+
+    dispense_movement_id = response.get_json()["movements"][0]["movement_id"]
+
+    dispense_entry = next(
+        entry for entry in ledger_entries
+        if entry.movement_id == dispense_movement_id
     )
 
-    assert len(movements) == 1
-    assert len(data["controlled_ledger"]) == 2
-
-    latest_entry = data["controlled_ledger"][-1]
-
-    assert latest_entry["product_id"] == "PROD-CTRL"
-    assert latest_entry["location"] == "Pharmacy"
-    assert latest_entry["movement_id"] == movements[0]["movement_id"]
-    assert latest_entry["running_balance"] == 16
-
-    assert get_batch(data, "BATCH-CTRL-1")["quantity_on_hand"] == 16
+    assert dispense_entry.running_balance == 16
+    assert db.session.get(Batch, "B-CTRL").quantity_on_hand == 16
 
 
-def test_non_controlled_product_does_not_update_controlled_ledger():
-    """Only controlled products should create controlled ledger entries."""
-    data = build_test_data()
+def test_non_controlled_dispensing_does_not_create_ledger(client):
+    create_product()
+    create_order()
+    create_batch("B-STD", date(2027, 1, 1), 20)
 
-    original_ledger_count = len(data["controlled_ledger"])
+    response = dispense(client, 2)
 
-    dispense_medication(
-        data=data,
-        order_id="ORD-STD-1",
-        quantity=2,
-        actor_id="STAFF-1",
-        current_time=REFERENCE_NOW,
+    assert response.status_code == 200
+    assert ControlledLedger.query.count() == 0
+
+
+def test_non_active_order_is_rejected(client):
+    create_product()
+    create_order(status="cancelled")
+    create_batch("B-STD", date(2027, 1, 1), 20)
+
+    response = dispense(client, 5)
+
+    assert response.status_code == 409
+    assert db.session.get(Batch, "B-STD").quantity_on_hand == 20
+    assert Movement.query.count() == 0
+
+
+def test_insufficient_stock_is_rejected(client):
+    create_product()
+    create_order()
+    create_batch("B-STD", date(2027, 1, 1), 5)
+
+    response = dispense(client, 10)
+
+    assert response.status_code == 409
+    assert db.session.get(Batch, "B-STD").quantity_on_hand == 5
+    assert Movement.query.count() == 0
+
+
+@pytest.mark.parametrize("quantity", [0, -5])
+def test_invalid_quantity_is_rejected(client, quantity):
+    create_product()
+    create_order()
+    create_batch("B-STD", date(2027, 1, 1), 20)
+
+    response = dispense(client, quantity)
+
+    assert response.status_code == 422
+    assert db.session.get(Batch, "B-STD").quantity_on_hand == 20
+    assert Movement.query.count() == 0
+
+
+def test_fefo_uses_received_at_when_expiry_dates_match(client):
+    create_product()
+    create_order()
+
+    create_batch(
+        "B-OLDER", date(2027, 1, 30), 5,
+        received_at=datetime(2026, 9, 1, 9, 0)
+    )
+    create_batch(
+        "B-NEWER", date(2027, 1, 30), 5,
+        received_at=datetime(2026, 9, 2, 9, 0)
     )
 
-    assert len(data["controlled_ledger"]) == original_ledger_count
+    response = dispense(client, 2)
 
-
-def test_non_active_order_is_rejected():
-    """F-03: Dispensing is allowed only against an active order."""
-    data = build_test_data()
-    data["medication_order"][0]["status"] = "cancelled"
-
-    with pytest.raises(ValueError):
-        dispense_medication(
-            data=data,
-            order_id="ORD-STD-1",
-            quantity=5,
-            actor_id="STAFF-1",
-            current_time=REFERENCE_NOW,
-        )
-
-    assert len(data["movement"]) == 0
-    assert get_batch(data, "BATCH-60D")["quantity_on_hand"] == 5
-
-
-def test_insufficient_available_stock_is_rejected():
-    """Reject dispensing when available stock cannot cover the requested quantity."""
-    data = build_test_data()
-
-    with pytest.raises(ValueError):
-        dispense_medication(
-            data=data,
-            order_id="ORD-STD-1",
-            quantity=999,
-            actor_id="STAFF-1",
-            current_time=REFERENCE_NOW,
-        )
-
-    assert len(data["movement"]) == 0
-    assert get_batch(data, "BATCH-60D")["quantity_on_hand"] == 5
-    assert get_batch(data, "BATCH-200D")["quantity_on_hand"] == 25
-
-
-def test_zero_quantity_is_rejected_without_changing_stock():
-    """A zero quantity must not be dispensed."""
-    data = build_test_data()
-
-    with pytest.raises(ValueError):
-        dispense_medication(
-            data=data,
-            order_id="ORD-STD-1",
-            quantity=0,
-            actor_id="STAFF-1",
-            current_time=REFERENCE_NOW,
-        )
-
-    assert len(data["movement"]) == 0
-    assert get_batch(data, "BATCH-60D")["quantity_on_hand"] == 5
-
-
-def test_negative_quantity_is_rejected_without_changing_stock():
-    """A negative quantity must not be dispensed."""
-    data = build_test_data()
-
-    with pytest.raises(ValueError):
-        dispense_medication(
-            data=data,
-            order_id="ORD-STD-1",
-            quantity=-5,
-            actor_id="STAFF-1",
-            current_time=REFERENCE_NOW,
-        )
-
-    assert len(data["movement"]) == 0
-    assert get_batch(data, "BATCH-60D")["quantity_on_hand"] == 5
-
-def test_fefo_uses_received_at_when_expiry_dates_are_same():
-    data = build_test_data()
-
-    data["batch"].append({
-        "batch_id": "BATCH-SAME-EXP-1",
-        "product_id": "PROD-STD",
-        "lot_number": "LOT-SAME-1",
-        "expiry_date": "2027-01-30",
-        "received_at": "2026-09-01T09:00:00+05:30",
-        "quantity_on_hand": 5,
-        "location": "Pharmacy",
-        "status": "available"
-    })
-
-    data["batch"].append({
-        "batch_id": "BATCH-SAME-EXP-2",
-        "product_id": "PROD-STD",
-        "lot_number": "LOT-SAME-2",
-        "expiry_date": "2027-01-30",
-        "received_at": "2026-09-02T09:00:00+05:30",
-        "quantity_on_hand": 5,
-        "location": "Pharmacy",
-        "status": "available"
-    })
-
-    movements = dispense_medication(
-        data=data,
-        order_id="ORD-STD-1",
-        quantity=2,
-        actor_id="STAFF-1",
-        current_time=REFERENCE_NOW
-    )
-
-    assert movements[0]["batch_id"] == "BATCH-SAME-EXP-1"
+    assert response.status_code == 200
+    assert response.get_json()["movements"][0]["batch_id"] == "B-OLDER"

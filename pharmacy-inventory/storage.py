@@ -1,9 +1,10 @@
 import json
+import uuid
 from decimal import Decimal
 import os
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
-from controlled.ledger import record_movement_in_ledger
+
 
 INDIA_TIMEZONE = ZoneInfo("Asia/Kolkata")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -12,6 +13,38 @@ DATA_FILE = os.path.join(HERE, "data.json")
 
 LIST_KEYS = ("products", "orders", "batches", "movements",
              "administrations", "ledger", "handovers", "discrepancies")
+
+def record_sample_ledger(data, movement):
+    product = next(
+        item for item in data["products"]
+        if item["product_id"] == movement["product_id"]
+    )
+
+    if (product["controlled_schedule"] or "").lower() in ("", "none"):
+        return
+
+    batch = next(
+        item for item in data["batches"]
+        if item["batch_id"] == movement["batch_id"]
+    )
+
+    balance = sum(
+        Decimal(str(item["quantity"]))
+        for item in data["movements"]
+        if item["product_id"] == product["product_id"]
+        and next(
+            b for b in data["batches"]
+            if b["batch_id"] == item["batch_id"]
+        )["location"] == batch["location"]
+    )
+
+    data["ledger"].append({
+        "entry_id": str(uuid.uuid4()),
+        "product_id": product["product_id"],
+        "location": batch["location"],
+        "movement_id": movement["movement_id"],
+        "running_balance": balance
+    })
 
 def build_sample_data(path=SAMPLE_FILE, now=None):
     
@@ -50,7 +83,7 @@ def build_sample_data(path=SAMPLE_FILE, now=None):
         }
 
         data["movements"].append(movement)
-        record_movement_in_ledger(data, movement)
+        record_sample_ledger(data, movement)
 
     for item in sample["orders"]:
         scheduled = now + timedelta(minutes=item["scheduled_in_minutes"])

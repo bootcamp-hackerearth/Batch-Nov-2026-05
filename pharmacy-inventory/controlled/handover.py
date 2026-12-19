@@ -1,106 +1,144 @@
-﻿"""
-F-06 (part 2): Shift handover for controlled substances 
+﻿import uuid
+from decimal import Decimal, InvalidOperation
 
-At each shift change, TWO DIFFERENT staff count the controlled stock at a location.
-Each count is compared with the ledger balance. Any difference opens a discrepancy case.
-
-"""
-
-import uuid
-from controlled.ledger import (get_ledger_balance, find_product, is_controlled, now_local)
-from dataclasses import dataclass
-
-@dataclass
-class DiscrepancyCase:
-    case_id: str
-    product_id: str
-    location: str
-    expected: int
-    counted: int
-    variance: int
-    status: str
-    opened_at: str
-    staff_1: str
-    staff_2: str
-
-    def to_dict(self):
-        return {
-            "case_id": self.case_id,
-            "product_id": self.product_id,
-            "location": self.location,
-            "expected": self.expected,
-            "counted": self.counted,
-            "variance": self.variance,
-            "status": self.status,
-            "opened_at": self.opened_at,
-            "staff_1": self.staff_1,
-            "staff_2": self.staff_2,
-        }
-
-def _error(message):
-    return {"status_code": 422, "error": message}
+from extensions import db
+from models import (
+    Product,
+    ControlledHandover,
+    DiscrepancyCase
+)
+from controlled.ledger import is_controlled, get_ledger_balance
 
 
-def shift_handover(data, location, counts, staff_1, staff_2, at=None):
-    """
-    location: e.g. "WARD-3"
-    counts:   [{"product_id": "P-MORPH-10", "counted": 18}, ]
-    staff_1, staff_2: IDs of the two people counting
+class ControlledDrugManager:
 
-    """
-    at = at or now_local().isoformat()
+    def shift_handover(self, location, counts, staff_1, staff_2):
 
-    # R-04: two DIFFERENT staff members are required (T-04)
-    s1 = (staff_1 or "").strip()
-    s2 = (staff_2 or "").strip()
-    if not s1 or not s2:
-        return _error("two staff members are required")
-    if s1 == s2:
-        return _error("same person for both staff")
+        if not isinstance(location, str) or not location.strip():
+            return {"error": "Location is required"}, 422
 
-    if not counts:
-        return _error("no counts given")
+        if not isinstance(staff_1, str) or not staff_1.strip():
+            return {"error": "First staff ID is required"}, 422
 
-    # Validate every count BEFORE saving anything (all or nothing)
-    for c in counts:
-        product = find_product(data, c.get("product_id"))
-        if not is_controlled(product):
-            return _error(f"{c.get('product_id')} is not a controlled product")
-        if c.get("counted") is None or c["counted"] < 0:
-            return _error(f"invalid count for {c['product_id']}")
+        if not isinstance(staff_2, str) or not staff_2.strip():
+            return {"error": "Second staff ID is required"}, 422
 
-    # Compare each count with the ledger
-    discrepancies = []
-    for c in counts:
-        expected = get_ledger_balance(data, c["product_id"], location)
-        variance = c["counted"] - expected
+        if staff_1.strip() == staff_2.strip():
+            return {
+                "error": "Two different staff members are required"
+            }, 422
 
-        # R-05: any variance other than zero opens a case (T-05, TS-02)
-        if variance != 0:
-            case = DiscrepancyCase(
-            case_id=str(uuid.uuid4()),
-            product_id=c["product_id"],
-            location=location,
-            expected=expected,
-            counted=c["counted"],
-            variance=variance,
-            status="open",
-            opened_at=at,
-            staff_1=s1,
-            staff_2=s2,
-        ).to_dict()
-            data.setdefault("discrepancies", []).append(case)
-            discrepancies.append(case)
+        if not isinstance(counts, list) or not counts:
+            return {
+                "error": "At least one stock count is required"
+            }, 422
 
-    data.setdefault("handovers", []).append({
-        "handover_id": str(uuid.uuid4()),
-        "location": location,
-        "counts": counts,
-        "staff_1": s1,
-        "staff_2": s2,
-        "at": at,
-        "discrepancy_count": len(discrepancies),
-    })
+        location = location.strip()
+        staff_1 = staff_1.strip()
+        staff_2 = staff_2.strip()
 
-    return {"status_code": 200, "discrepancies": discrepancies}
+        prepared = []
+        seen_products = set()
 
+        for item in counts:
+            if not isinstance(item, dict):
+                return {"error": "Each count must be an object"}, 422
+
+            product_id = item.get("product_id")
+
+            if not isinstance(product_id, str) or not product_id.strip():
+                return {"error": "Product ID is required"}, 422
+
+            product_id = product_id.strip()
+
+            if product_id in seen_products:
+                return {"error": "Duplicate product in counts"}, 422
+
+            seen_products.add(product_id)
+
+            product = db.session.get(Product, product_id)
+
+            if product is None:
+                return {
+                    "error": f"Product {product_id} not found"
+                }, 404
+
+            if not is_controlled(product):
+                return {
+                    "error": f"Product {product_id} is not controlled"
+                }, 422
+
+            try:
+                counted = Decimal(str(item.get("counted")))
+            except (InvalidOperation, TypeError, ValueError):
+                return {"error": "Invalid counted quantity"}, 422
+
+            if not counted.is_finite() or counted < 0:
+                return {
+                    "error": "Counted quantity cannot be negative"
+                }, 422
+
+            expected = get_ledger_balance(product_id, location)
+            variance = counted - expected
+
+            prepared.append({
+                "product_id": product_id,
+                "expected": expected,
+                "counted": counted,
+                "variance": variance
+            })
+
+        results = []
+
+        try:
+            for item in prepared:
+                db.session.add(
+                    ControlledHandover(
+                        handover_id=str(uuid.uuid4()),
+                        product_id=item["product_id"],
+                        location=location,
+                        staff_1=staff_1,
+                        staff_2=staff_2,
+                        expected=item["expected"],
+                        counted=item["counted"],
+                        variance=item["variance"]
+                    )
+                )
+
+                discrepancy_opened = item["variance"] != 0
+
+                if discrepancy_opened:
+                    db.session.add(
+                        DiscrepancyCase(
+                            case_id=str(uuid.uuid4()),
+                            product_id=item["product_id"],
+                            location=location,
+                            expected=item["expected"],
+                            counted=item["counted"],
+                            status="open"
+                        )
+                    )
+
+                results.append({
+                    "product_id": item["product_id"],
+                    "expected": str(item["expected"]),
+                    "counted": str(item["counted"]),
+                    "variance": str(item["variance"]),
+                    "discrepancy_opened": discrepancy_opened
+                })
+
+            db.session.commit()
+
+            return {
+                "message": "Controlled-drug handover recorded",
+                "location": location,
+                "staff_1": staff_1,
+                "staff_2": staff_2,
+                "results": results
+            }, 200
+
+        except Exception:
+            db.session.rollback()
+            return {
+                "error": "Handover could not be processed"
+            }, 500
