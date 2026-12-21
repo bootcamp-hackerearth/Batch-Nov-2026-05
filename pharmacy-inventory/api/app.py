@@ -1,36 +1,28 @@
-"""
-Section 14: Flask REST API (HC-CP-05)
-
-Exposes:
-  - POST /api/v1/receipts
-  - POST /api/v1/dispense
-"""
+"""Section 14 Flask REST API for Pharmacy Inventory (HC-CP-05)."""
 
 from flask import Flask, jsonify, request
+from db import DatabaseManager
+from services import (
+    BedsideService,
+    ControlledService,
+    DispenseService,
+    InventoryService,
+    ReconciliationService,
+)
 
-from service import PharmacyService
-from stock.batches import batches
-from stock.movements import movements
-from storage import open_data
 
-
-def create_app(data=None) -> Flask:
+def create_app(database_url=None):
+    """Create and configure the Flask application."""
     app = Flask(__name__)
-    if data is None:
-        data = open_data(batches, movements)
-    service = PharmacyService(data)
-    app.config["PHARMACY_SERVICE"] = service
+    db = DatabaseManager(database_url=database_url)
+    db.init_db()
+    app.config["DB_MANAGER"] = db
 
     @app.post("/api/v1/receipts")
-    def post_receipt():
-        payload = request.get_json(silent=True) or {}
-        required = ("product_id", "lot_number", "expiry_date", "quantity", "location")
-        missing = [k for k in required if k not in payload]
-        if missing:
-            return jsonify({"error": f"missing fields: {', '.join(missing)}"}), 400
-
-        try:
-            batch = service.receive_stock(
+    def receive_stock():
+        payload = request.get_json(force=True) or {}
+        with db.get_session() as session:
+            status, body = InventoryService(session).receive_stock(
                 product_id=payload["product_id"],
                 lot_number=payload["lot_number"],
                 expiry_date=payload["expiry_date"],
@@ -38,40 +30,63 @@ def create_app(data=None) -> Flask:
                 location=payload["location"],
                 actor_id=payload.get("actor_id", "api"),
             )
-            return jsonify({"batch_id": batch["batch_id"]}), 201
-        except ValueError as err:
-            msg = str(err)
-            if "expiry in the past" in msg:
-                return jsonify({"error": msg}), 422
-            if "does not exist" in msg:
-                return jsonify({"error": msg}), 404
-            return jsonify({"error": msg}), 400
+            return jsonify(body), status
 
     @app.post("/api/v1/dispense")
-    def post_dispense():
-        payload = request.get_json(silent=True) or {}
-        if "order_id" not in payload or "quantity" not in payload:
-            return jsonify({"error": "missing order_id or quantity"}), 400
-
-        try:
-            new_movements = service.dispense(
+    def dispense():
+        payload = request.get_json(force=True) or {}
+        with db.get_session() as session:
+            status, body = DispenseService(session).dispense(
                 order_id=payload["order_id"],
                 quantity=payload["quantity"],
                 actor_id=payload.get("actor_id", "api"),
             )
-            first = new_movements[0]
-            return jsonify({
-                "batch_id": first["batch_id"],
-                "movement_id": first["movement_id"],
-            }), 201
-        except ValueError as err:
-            msg = str(err)
-            lowered = msg.lower()
-            if "not active" in lowered or "not found" in lowered:
-                return jsonify({"error": "order not active"}), 409
-            if "not enough available stock" in lowered:
-                return jsonify({"error": "no available batch"}), 409
-            return jsonify({"error": msg}), 400
+            return jsonify(body), status
+
+    @app.post("/api/v1/administrations/verify")
+    def verify_administration():
+        payload = request.get_json(force=True) or {}
+        with db.get_session() as session:
+            status, body = BedsideService(session).verify_and_administer(
+                order_id=payload["order_id"],
+                patient_wristband_id=payload["patient_wristband_id"],
+                scanned_barcode=payload["scanned_barcode"],
+                dose=payload.get("dose"),
+                route=payload.get("route"),
+                batch_id=payload.get("batch_id"),
+            )
+            return jsonify(body), status
+
+    @app.post("/api/v1/controlled/handover")
+    def controlled_handover():
+        payload = request.get_json(force=True) or {}
+        with db.get_session() as session:
+            status, body = ControlledService(session).shift_handover(
+                location=payload["location"],
+                counts=payload.get("counts", []),
+                staff_1=payload.get("staff_1"),
+                staff_2=payload.get("staff_2"),
+            )
+            return jsonify(body), status
+
+    @app.get("/api/v1/reports/reconciliation")
+    def reconciliation_report():
+        target_date = request.args.get("date")
+        with db.get_session() as session:
+            status, body = ReconciliationService(session).daily_reconciliation(
+                target_date=target_date
+            )
+            return jsonify(body), status
+
+    @app.post("/api/v1/batches/<batch_id>/quarantine")
+    def quarantine_batch(batch_id):
+        payload = request.get_json(force=True) or {}
+        with db.get_session() as session:
+            status, body = InventoryService(session).quarantine_batch(
+                batch_id=batch_id,
+                reason=payload.get("reason", ""),
+            )
+            return jsonify(body), status
 
     return app
 

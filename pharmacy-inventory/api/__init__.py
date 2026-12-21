@@ -1,4 +1,4 @@
-"""Flask API package for Pharmacy Inventory."""
+"""Flask REST API package for Pharmacy Inventory."""
 
 from api.app import create_app
 

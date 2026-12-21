@@ -1,120 +1,117 @@
-"""
-Section 13: OOP Data Models (HC-CP-05)
+"""Section 13 SQLAlchemy ORM Data Models for Pharmacy Inventory (HC-CP-05)."""
 
-Provides dataclass-based domain models with validation and dict serialization
-matching the Pharmacy Inventory data model specification.
-"""
-
-from dataclasses import asdict, dataclass, field
-from datetime import date, datetime
-from decimal import Decimal
-from typing import Optional
-from zoneinfo import ZoneInfo
 import uuid
-
-INDIA_TIMEZONE = ZoneInfo("Asia/Kolkata")
-
-
-def _now_iso() -> str:
-    return datetime.now(INDIA_TIMEZONE).isoformat()
+from sqlalchemy import Date, DateTime, ForeignKey, Numeric, Text
+from sqlalchemy.orm import Mapped, mapped_column
+from db import Base
 
 
-def _new_uuid() -> str:
+def _uuid_str():
     return str(uuid.uuid4())
 
 
-@dataclass
-class BaseModel:
-    """Base class providing dict serialization and deserialization."""
+class Product(Base):
+    """product: Product master."""
 
-    def to_dict(self) -> dict:
-        return asdict(self)
+    __tablename__ = "product"
 
-    @classmethod
-    def from_dict(cls, raw: dict):
-        return cls(**raw)
-
-
-@dataclass
-class Product(BaseModel):
-    product_id: str
-    name: str
-    form: str
-    strength: str
-    standard_unit: str
-    controlled_schedule: Optional[str] = None
-    barcodes: list[str] = field(default_factory=list)
+    product_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    form: Mapped[str] = mapped_column(Text, nullable=False)
+    strength: Mapped[str] = mapped_column(Text, nullable=False)
+    controlled_schedule: Mapped[str | None] = mapped_column(Text, nullable=True)
+    standard_unit: Mapped[str] = mapped_column(Text, nullable=False)
 
 
-@dataclass
-class ProductBarcode(BaseModel):
-    barcode: str
-    product_id: str
-    symbology: str = "local"
+class ProductBarcode(Base):
+    """product_barcode: Barcodes per product."""
+
+    __tablename__ = "product_barcode"
+
+    barcode: Mapped[str] = mapped_column(Text, primary_key=True)
+    product_id: Mapped[str] = mapped_column(Text, ForeignKey("product.product_id"), nullable=False)
+    symbology: Mapped[str] = mapped_column(Text, nullable=False)  # GTIN-14, GS1-128, local
 
 
-@dataclass
-class Batch(BaseModel):
-    product_id: str
-    lot_number: str
-    expiry_date: date | str
-    quantity_on_hand: Decimal | int | float
-    location: str
-    status: str = "available"
-    batch_id: str = field(default_factory=_new_uuid)
-    received_at: datetime | str = field(default_factory=_now_iso)
+class Batch(Base):
+    """batch: Stock batches."""
+
+    __tablename__ = "batch"
+
+    batch_id: Mapped[str] = mapped_column(Text, primary_key=True, default=_uuid_str)
+    product_id: Mapped[str] = mapped_column(Text, ForeignKey("product.product_id"), nullable=False)
+    lot_number: Mapped[str] = mapped_column(Text, nullable=False)
+    expiry_date: Mapped[object] = mapped_column(Date, nullable=False)
+    quantity_on_hand: Mapped[object] = mapped_column(Numeric(12, 2), nullable=False)
+    location: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="available")
 
 
-@dataclass
-class Movement(BaseModel):
-    batch_id: str
-    type: str
-    quantity: Decimal | int | float
-    actor_id: str
-    order_id: Optional[str] = None
-    movement_id: str = field(default_factory=_new_uuid)
-    at: str = field(default_factory=_now_iso)
+class Movement(Base):
+    """movement: Append-only stock movements."""
+
+    __tablename__ = "movement"
+
+    movement_id: Mapped[str] = mapped_column(Text, primary_key=True, default=_uuid_str)
+    batch_id: Mapped[str] = mapped_column(Text, ForeignKey("batch.batch_id"), nullable=False)
+    type: Mapped[str] = mapped_column(Text, nullable=False)
+    quantity: Mapped[object] = mapped_column(Numeric(12, 2), nullable=False)
+    order_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    actor_id: Mapped[str] = mapped_column(Text, nullable=False)
+    at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
-@dataclass
-class MedicationOrder(BaseModel):
-    order_id: str
-    patient_id: str
-    product_id: str
-    dose: Decimal | int | float
-    unit: str
-    route: str
-    scheduled_time: str
-    status: str = "active"
+class MedicationOrder(Base):
+    """medication_order: Orders from the EHR."""
+
+    __tablename__ = "medication_order"
+
+    order_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    patient_id: Mapped[str] = mapped_column(Text, nullable=False)
+    product_id: Mapped[str] = mapped_column(Text, nullable=False)
+    dose: Mapped[object] = mapped_column(Numeric(10, 2), nullable=False)
+    unit: Mapped[str] = mapped_column(Text, nullable=False)
+    route: Mapped[str] = mapped_column(Text, nullable=False)
+    scheduled_time: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="active")
 
 
-@dataclass
-class Administration(BaseModel):
-    order_id: str
-    scanned_patient_id: str
-    scanned_barcode: str
-    result: str
-    batch_id: Optional[str] = None
-    block_reason: Optional[str] = None
-    admin_id: str = field(default_factory=_new_uuid)
-    at: str = field(default_factory=_now_iso)
+class Administration(Base):
+    """administration: Bedside administrations."""
+
+    __tablename__ = "administration"
+
+    admin_id: Mapped[str] = mapped_column(Text, primary_key=True, default=_uuid_str)
+    order_id: Mapped[str] = mapped_column(Text, ForeignKey("medication_order.order_id"), nullable=False)
+    batch_id: Mapped[str | None] = mapped_column(Text, ForeignKey("batch.batch_id"), nullable=True)
+    scanned_patient_id: Mapped[str] = mapped_column(Text, nullable=False)
+    scanned_barcode: Mapped[str] = mapped_column(Text, nullable=False)
+    result: Mapped[str] = mapped_column(Text, nullable=False)
+    block_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
-@dataclass
-class ControlledLedgerEntry(BaseModel):
-    product_id: str
-    location: str
-    movement_id: str
-    running_balance: Decimal | int | float
-    entry_id: str = field(default_factory=_new_uuid)
+class ControlledLedger(Base):
+    """controlled_ledger: Controlled substance balances."""
+
+    __tablename__ = "controlled_ledger"
+
+    entry_id: Mapped[str] = mapped_column(Text, primary_key=True, default=_uuid_str)
+    product_id: Mapped[str] = mapped_column(Text, nullable=False)
+    location: Mapped[str] = mapped_column(Text, nullable=False)
+    movement_id: Mapped[str] = mapped_column(Text, ForeignKey("movement.movement_id"), nullable=False)
+    running_balance: Mapped[object] = mapped_column(Numeric(12, 2), nullable=False)
 
 
-@dataclass
-class DiscrepancyCase(BaseModel):
-    product_id: str
-    location: str
-    expected: Decimal | int | float
-    counted: Decimal | int | float
-    status: str = "open"
-    case_id: str = field(default_factory=_new_uuid)
-    opened_at: str = field(default_factory=_now_iso)
+class DiscrepancyCase(Base):
+    """discrepancy_case: Variances to investigate."""
+
+    __tablename__ = "discrepancy_case"
+
+    case_id: Mapped[str] = mapped_column(Text, primary_key=True, default=_uuid_str)
+    product_id: Mapped[str] = mapped_column(Text, nullable=False)
+    location: Mapped[str] = mapped_column(Text, nullable=False)
+    expected: Mapped[object] = mapped_column(Numeric(12, 2), nullable=False)
+    counted: Mapped[object] = mapped_column(Numeric(12, 2), nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="open")
+    opened_at: Mapped[object] = mapped_column(DateTime(timezone=True), nullable=False)
