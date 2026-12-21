@@ -1,16 +1,11 @@
-
 from flask import Blueprint, jsonify, request
-
 from database_storage import load_all_data
-
 
 movement_bp = Blueprint(
     "movements",
     __name__,
     url_prefix="/api/movements"
 )
-
-
 
 @movement_bp.route("", methods=["GET"])
 def get_movements():

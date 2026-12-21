@@ -4,7 +4,6 @@ from zoneinfo import ZoneInfo
 
 batches = []
 
-
 class BatchManager:
 
     def __init__(self, batch_list=None):

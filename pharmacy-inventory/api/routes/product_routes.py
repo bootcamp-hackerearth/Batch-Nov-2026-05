@@ -1,12 +1,14 @@
 
 from flask import Blueprint, jsonify, request
+from sqlalchemy.exc import IntegrityError
 
 from catalogue.services import ProductCatalog
 
 from database_storage import (
     load_all_data,
     database_transaction,
-    save_product_data
+    save_product_data,
+    delete_product_data
 )
 
 
@@ -99,6 +101,8 @@ def create_new_product():
 
 
 # UPDATE product
+
+# UPDATE product
 @product_bp.route("/<product_id>", methods=["PUT"])
 def update_existing_product(product_id):
     data, catalog = get_catalog_data()
@@ -112,6 +116,8 @@ def update_existing_product(product_id):
             "error": "JSON object required"
         }), 400
 
+    payload.pop("product_id", None)
+
     result = catalog.update_product(
         product_id,
         **payload
@@ -121,6 +127,41 @@ def update_existing_product(product_id):
         save_product(result["product"], data)
 
     return jsonify(result), result["status_code"]
+
+
+
+# DELETE product
+@product_bp.route("/<product_id>", methods=["DELETE"])
+def delete_existing_product(product_id):
+    data, catalog = get_catalog_data()
+
+    result = catalog.delete_product(product_id)
+
+    if result["status_code"] != 200:
+        return jsonify(result), result["status_code"]
+
+    try:
+        with database_transaction() as session:
+            deleted = delete_product_data(product_id, session)
+
+        if not deleted:
+            return jsonify({
+                "status_code": 404,
+                "result": "error",
+                "error": "product not found"
+            }), 404
+
+    except IntegrityError:
+        return jsonify({
+            "status_code": 409,
+            "result": "error",
+            "error": (
+                "Product cannot be deleted because it is referenced "
+                "by existing inventory or transaction records"
+            )
+        }), 409
+
+    return jsonify(result), 200
 
 
 # ADD barcode

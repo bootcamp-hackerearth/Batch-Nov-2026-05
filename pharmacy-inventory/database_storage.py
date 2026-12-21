@@ -1,10 +1,7 @@
-
 from contextlib import contextmanager
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
-
 from database import SessionLocal
-
 from models.product import Product
 from models.barcode import ProductBarcode
 from models.batch import Batch
@@ -18,7 +15,6 @@ from models.discrepancy import Discrepancy
 
 
 LOCAL_TIMEZONE = ZoneInfo("Asia/Kolkata")
-
 
 # SHARED SESSION AND TRANSACTION MANAGEMENT
 
@@ -394,7 +390,6 @@ def load_all_data():
 
 # SAVE FUNCTIONS
 
-
 def save_product_data(product, barcode_mappings, session=None):
     with _session_scope(session) as db:
         product_id = product["product_id"]
@@ -469,6 +464,25 @@ def save_product_data(product, barcode_mappings, session=None):
 
         db.flush()
 
+
+def delete_product_data(product_id, session=None):
+    with _session_scope(session) as db:
+
+        product = db.query(Product).filter_by(
+            product_id=product_id
+        ).first()
+
+        if product is None:
+            return False
+
+        db.query(ProductBarcode).filter_by(
+            product_id=product_id
+        ).delete(synchronize_session=False)
+
+        db.delete(product)
+        db.flush()
+
+        return True
 
 def save_batch_data(batch, session=None):
     with _session_scope(session) as db:

@@ -172,6 +172,32 @@ def update_product(data, product_id, **fields):
     return {"status_code": 200, "result": "updated", "product": product}
 
 
+def delete_product(data, product_id):
+    """Delete a product and its associated barcode mappings."""
+
+    product = find_product(data, product_id)
+
+    if product is None:
+        return {
+            "status_code": 404,
+            "result": "error",
+            "error": "product not found"
+        }
+
+    data["products"].remove(product)
+
+    data["barcode_mappings"] = [
+        mapping
+        for mapping in data.get("barcode_mappings", [])
+        if mapping["product_id"] != product_id
+    ]
+
+    return {
+        "status_code": 200,
+        "result": "deleted",
+        "product_id": product_id
+    }
+
 def add_barcode(data, product_id, barcode, symbology="local"):
     """Map a barcode with symbology to an existing product."""
     product = find_product(data, product_id)

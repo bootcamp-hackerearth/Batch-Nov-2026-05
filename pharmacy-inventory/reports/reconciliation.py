@@ -1,4 +1,3 @@
-
 class ReconciliationService:
 
     def reconciliation_report(self, ledger_data, physical_counts):
@@ -43,9 +42,6 @@ class ReconciliationService:
                         discrepancies.append(discrepancy)
 
         return report, discrepancies
-
-
-# Backward compatibility wrapper
 
 def reconciliation_report(ledger_data, physical_counts):
     service = ReconciliationService()

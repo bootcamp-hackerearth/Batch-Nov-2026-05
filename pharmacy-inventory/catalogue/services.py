@@ -1,9 +1,9 @@
-
 from catalogue.master import (
     create_product,
     get_product,
     list_products,
     update_product,
+    delete_product,
     add_barcode,
     lookup_by_barcode
 )
@@ -51,6 +51,8 @@ class ProductCatalog:
             product_id,
             **fields
         )
+    def delete_product(self, product_id):
+        return delete_product(self._data, product_id)
 
     def add_barcode(self, product_id, barcode, symbology="local"):
         return add_barcode(
