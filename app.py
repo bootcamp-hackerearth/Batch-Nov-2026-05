@@ -18,7 +18,7 @@ from routes import api
 
 
 def create_app(config_class=Config):
-    app = Flask(__name__)
+    app = Flask(__name__, static_folder="static", static_url_path="")
     app.config.from_object(config_class)
 
     db.init_app(app)
@@ -32,8 +32,7 @@ def create_app(config_class=Config):
 
     @app.get("/")
     def home():
-        return jsonify({"app": "Medication dispensing & inventory (HC-CP-05)",
-                        "api": "/api/v1"})
+        return app.send_static_file("index.html")
 
     return app
 

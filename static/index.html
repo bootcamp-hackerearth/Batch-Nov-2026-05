@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard | Pharmacy Inventory</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+    <header class="navbar">
+        <div class="logo">MedTrack</div>
+        <nav>
+            <a href="/" class="active">Dashboard</a>
+            <a href="/products.html">Products</a>
+            <a href="/stock.html">Stock</a>
+            <a href="/dispense.html">Dispense</a>
+            <a href="/bedside.html">Bedside</a>
+            <a href="/expiry.html">Expiry</a>
+            <a href="/controlled.html">Controlled</a>
+            <a href="/reports.html">Reports</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <h1>Dashboard</h1>
+        <p class="subtitle">Today's overview of pharmacy stock and alerts</p>
+
+        <section class="cards">
+            <div class="card">
+                <p class="card-label">Products</p>
+                <p class="card-value" id="total-products">-</p>
+            </div>
+            <div class="card">
+                <p class="card-label">Usable batches</p>
+                <p class="card-value" id="total-batches">-</p>
+            </div>
+            <div class="card">
+                <p class="card-label">Active orders</p>
+                <p class="card-value" id="active-orders">-</p>
+            </div>
+            <div class="card warning">
+                <p class="card-label">Near expiry</p>
+                <p class="card-value" id="near-expiry-count">-</p>
+            </div>
+            <div class="card danger">
+                <p class="card-label">Open discrepancies</p>
+                <p class="card-value" id="open-cases-count">-</p>
+            </div>
+        </section>
+
+        <section class="panel">
+            <h2>Near expiry batches</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Product</th>
+                        <th>Lot</th>
+                        <th>Location</th>
+                        <th>Quantity</th>
+                        <th>Expiry date</th>
+                    </tr>
+                </thead>
+                <tbody id="near-expiry-table"></tbody>
+            </table>
+        </section>
+
+        <div class="two-columns">
+            <section class="panel">
+                <h2>Reorder alerts</h2>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Product</th>
+                            <th>On hand</th>
+                            <th>Reorder level</th>
+                        </tr>
+                    </thead>
+                    <tbody id="reorder-table"></tbody>
+                </table>
+            </section>
+
+            <section class="panel">
+                <h2>Open discrepancies</h2>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Product</th>
+                            <th>Location</th>
+                            <th>Expected</th>
+                            <th>Counted</th>
+                            <th>Variance</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cases-table"></tbody>
+                </table>
+            </section>
+        </div>
+    </main>
+
+    <script src="/js/dashboard.js"></script>
+</body>
+</html>
