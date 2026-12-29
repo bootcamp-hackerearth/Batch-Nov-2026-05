@@ -1,5 +1,10 @@
 """Section 14 Flask REST API for Pharmacy Inventory (HC-CP-05)."""
 
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from flask import Flask, jsonify, request
 from db import DatabaseManager
 from services import (

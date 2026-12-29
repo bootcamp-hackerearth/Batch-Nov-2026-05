@@ -1,0 +1,240 @@
+{
+  "info": {
+    "_postman_id": "a7c1f2e0-5b8d-4e3c-9f1a-1234567890ab",
+    "name": "Pharmacy Inventory API (HC-CP-05)",
+    "description": "Demo Postman collection for all 6 Section 14 endpoints of the Pharmacy Inventory Flask API.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:5000"
+    },
+    {
+      "key": "batchId",
+      "value": ""
+    },
+    {
+      "key": "todayDate",
+      "value": "2026-12-22"
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const ist = new Date(Date.now() + 5.5 * 60 * 60 * 1000);",
+          "pm.collectionVariables.set('todayDate', ist.toISOString().slice(0, 10));"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Receive Stock (Standard Product P001)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+              "const json = pm.response.json();",
+              "if (json.batch_id) { pm.collectionVariables.set('batchId', json.batch_id); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"product_id\": \"P001\",\n  \"lot_number\": \"LOT-DEMO-1\",\n  \"expiry_date\": \"2027-06-30\",\n  \"quantity\": 50,\n  \"location\": \"PHARMACY\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/receipts",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "receipts"
+          ]
+        }
+      }
+    },
+    {
+      "name": "2. Receive Stock (Controlled Product P005)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"product_id\": \"P005\",\n  \"lot_number\": \"MOR-DEMO-1\",\n  \"expiry_date\": \"2027-09-30\",\n  \"quantity\": 20,\n  \"location\": \"VAULT\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/receipts",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "receipts"
+          ]
+        }
+      }
+    },
+    {
+      "name": "3. Dispense Medication (FEFO)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"order_id\": \"ORD-1\",\n  \"quantity\": 5\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/dispense",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "dispense"
+          ]
+        }
+      }
+    },
+    {
+      "name": "4. Bedside Verification (Administer)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"order_id\": \"ORD-1\",\n  \"patient_wristband_id\": \"PAT-1\",\n  \"scanned_barcode\": \"8901001\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/administrations/verify",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "administrations",
+            "verify"
+          ]
+        }
+      }
+    },
+    {
+      "name": "5. Controlled Substance Shift Handover",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"location\": \"VAULT\",\n  \"counts\": [\n    {\n      \"product_id\": \"P005\",\n      \"counted\": 18\n    }\n  ],\n  \"staff_1\": \"STAFF-1\",\n  \"staff_2\": \"STAFF-2\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/controlled/handover",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "controlled",
+            "handover"
+          ]
+        }
+      }
+    },
+    {
+      "name": "6. Daily Reconciliation Report",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/reports/reconciliation?date={{todayDate}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "reports",
+            "reconciliation"
+          ],
+          "query": [
+            {
+              "key": "date",
+              "value": "{{todayDate}}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "7. Quarantine Batch",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Manufacturer recall\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/batches/{{batchId}}/quarantine",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "batches",
+            "{{batchId}}",
+            "quarantine"
+          ]
+        }
+      }
+    }
+  ]
+}

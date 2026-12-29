@@ -1,7 +1,7 @@
 """Section 13 SQLAlchemy ORM Data Models for Pharmacy Inventory (HC-CP-05)."""
 
 import uuid
-from sqlalchemy import Date, DateTime, ForeignKey, Numeric, Text
+from sqlalchemy import Date, DateTime, ForeignKey, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 from db import Base
 
@@ -15,7 +15,7 @@ class Product(Base):
 
     __tablename__ = "product"
 
-    product_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    product_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     name: Mapped[str] = mapped_column(Text, nullable=False)
     form: Mapped[str] = mapped_column(Text, nullable=False)
     strength: Mapped[str] = mapped_column(Text, nullable=False)
@@ -28,8 +28,8 @@ class ProductBarcode(Base):
 
     __tablename__ = "product_barcode"
 
-    barcode: Mapped[str] = mapped_column(Text, primary_key=True)
-    product_id: Mapped[str] = mapped_column(Text, ForeignKey("product.product_id"), nullable=False)
+    barcode: Mapped[str] = mapped_column(String(64), primary_key=True)
+    product_id: Mapped[str] = mapped_column(String(64), ForeignKey("product.product_id"), nullable=False)
     symbology: Mapped[str] = mapped_column(Text, nullable=False)  # GTIN-14, GS1-128, local
 
 
@@ -38,8 +38,8 @@ class Batch(Base):
 
     __tablename__ = "batch"
 
-    batch_id: Mapped[str] = mapped_column(Text, primary_key=True, default=_uuid_str)
-    product_id: Mapped[str] = mapped_column(Text, ForeignKey("product.product_id"), nullable=False)
+    batch_id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid_str)
+    product_id: Mapped[str] = mapped_column(String(64), ForeignKey("product.product_id"), nullable=False)
     lot_number: Mapped[str] = mapped_column(Text, nullable=False)
     expiry_date: Mapped[object] = mapped_column(Date, nullable=False)
     quantity_on_hand: Mapped[object] = mapped_column(Numeric(12, 2), nullable=False)
@@ -52,8 +52,8 @@ class Movement(Base):
 
     __tablename__ = "movement"
 
-    movement_id: Mapped[str] = mapped_column(Text, primary_key=True, default=_uuid_str)
-    batch_id: Mapped[str] = mapped_column(Text, ForeignKey("batch.batch_id"), nullable=False)
+    movement_id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid_str)
+    batch_id: Mapped[str] = mapped_column(String(64), ForeignKey("batch.batch_id"), nullable=False)
     type: Mapped[str] = mapped_column(Text, nullable=False)
     quantity: Mapped[object] = mapped_column(Numeric(12, 2), nullable=False)
     order_id: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -66,7 +66,7 @@ class MedicationOrder(Base):
 
     __tablename__ = "medication_order"
 
-    order_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    order_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     patient_id: Mapped[str] = mapped_column(Text, nullable=False)
     product_id: Mapped[str] = mapped_column(Text, nullable=False)
     dose: Mapped[object] = mapped_column(Numeric(10, 2), nullable=False)
@@ -81,9 +81,9 @@ class Administration(Base):
 
     __tablename__ = "administration"
 
-    admin_id: Mapped[str] = mapped_column(Text, primary_key=True, default=_uuid_str)
-    order_id: Mapped[str] = mapped_column(Text, ForeignKey("medication_order.order_id"), nullable=False)
-    batch_id: Mapped[str | None] = mapped_column(Text, ForeignKey("batch.batch_id"), nullable=True)
+    admin_id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid_str)
+    order_id: Mapped[str] = mapped_column(String(64), ForeignKey("medication_order.order_id"), nullable=False)
+    batch_id: Mapped[str | None] = mapped_column(String(64), ForeignKey("batch.batch_id"), nullable=True)
     scanned_patient_id: Mapped[str] = mapped_column(Text, nullable=False)
     scanned_barcode: Mapped[str] = mapped_column(Text, nullable=False)
     result: Mapped[str] = mapped_column(Text, nullable=False)
@@ -96,10 +96,10 @@ class ControlledLedger(Base):
 
     __tablename__ = "controlled_ledger"
 
-    entry_id: Mapped[str] = mapped_column(Text, primary_key=True, default=_uuid_str)
+    entry_id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid_str)
     product_id: Mapped[str] = mapped_column(Text, nullable=False)
     location: Mapped[str] = mapped_column(Text, nullable=False)
-    movement_id: Mapped[str] = mapped_column(Text, ForeignKey("movement.movement_id"), nullable=False)
+    movement_id: Mapped[str] = mapped_column(String(64), ForeignKey("movement.movement_id"), nullable=False)
     running_balance: Mapped[object] = mapped_column(Numeric(12, 2), nullable=False)
 
 
@@ -108,7 +108,7 @@ class DiscrepancyCase(Base):
 
     __tablename__ = "discrepancy_case"
 
-    case_id: Mapped[str] = mapped_column(Text, primary_key=True, default=_uuid_str)
+    case_id: Mapped[str] = mapped_column(String(64), primary_key=True, default=_uuid_str)
     product_id: Mapped[str] = mapped_column(Text, nullable=False)
     location: Mapped[str] = mapped_column(Text, nullable=False)
     expected: Mapped[object] = mapped_column(Numeric(12, 2), nullable=False)
